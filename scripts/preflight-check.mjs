@@ -100,8 +100,9 @@ const toml = await readFile(path.join(ROOT, 'netlify.toml'), 'utf8');
 ok('publish 指向 public', /publish\s*=\s*"public"/.test(toml));
 ok('build command 已设置', /command\s*=\s*"node scripts\/netlify-build\.mjs"/.test(toml));
 ok('function 目录正确', /directory\s*=\s*"netlify\/functions"/.test(toml));
-ok('使用 zip 打包（避免密钥被内联）', /node_bundler\s*=\s*"zip"/.test(toml),
-  'esbuild 会把环境变量内联进产物，触发密钥扫描');
+const bundler = (toml.match(/node_bundler\s*=\s*"([^"]+)"/) || [])[1];
+ok('node_bundler 是 Netlify 允许的值', ['esbuild', 'nft', 'zisi', 'none'].includes(bundler),
+  `当前值 "${bundler}"，允许：esbuild | nft | zisi | none`);
 
 /* redirects 覆盖所有页面 */
 const PAGE_ROUTES = [
