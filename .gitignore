@@ -1,0 +1,9 @@
+﻿node_modules/
+.env.local
+.chrome-profile*
+.npm-cache/
+screenshots/
+.DS_Store
+
+scripts/__pycache__/
+*.pyc

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>个人中心 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my">我的报名</a>
+      <a href="/my-results">我的成绩</a>
+      <a href="/notifications">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+      <a href="/about">关于系统</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page" style="max-width:860px">
+    <h1 style="font-size:23px;margin-bottom:4px">个人中心</h1>
+    <p class="dim" style="margin-bottom:20px">维护你的个人资料，报名时会自动带入这些信息</p>
+
+    <div class="panel-grid" style="grid-template-columns:1fr">
+      <section class="card card-pad">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
+          <div class="avatar" style="width:56px;height:56px;font-size:22px" id="bigAvatar">?</div>
+          <div>
+            <h2 id="showName" style="font-size:18px">—</h2>
+            <div class="dim" id="showMeta">—</div>
+          </div>
+        </div>
+
+        <h3 style="font-size:15px;margin-bottom:12px">基本资料</h3>
+        <form id="profileForm" class="form-grid">
+          <div class="field"><label>用户名</label>
+            <input class="input" id="username" disabled>
+            <div class="hint">用户名注册后不可修改</div></div>
+          <div class="field"><label>学号</label>
+            <input class="input" id="studentNo" disabled>
+            <div class="hint">如需变更请联系管理员</div></div>
+          <div class="field"><label>姓名<span class="req">*</span></label>
+            <input class="input" id="realName" placeholder="真实姓名"></div>
+          <div class="field"><label>班级</label>
+            <input class="input" id="className" placeholder="如：网工2401"></div>
+          <div class="field"><label>手机号</label>
+            <input class="input" id="phone" placeholder="11 位手机号" inputmode="numeric"></div>
+          <div class="field"><label>电子邮箱</label>
+            <input class="input" id="email" type="email" placeholder="用于接收审核与成绩通知">
+            <div class="hint">报名通过、成绩公布时会向该邮箱发送邮件</div></div>
+          <div class="field"><label>性别</label>
+            <select class="select" id="gender">
+              <option value="">未选择</option><option value="男">男</option><option value="女">女</option>
+            </select></div>
+          <div class="field full">
+            <button class="btn" type="submit" id="saveBtn">保存资料</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card card-pad">
+        <h3 style="font-size:15px;margin-bottom:12px">修改密码</h3>
+        <form id="pwdForm" class="form-grid">
+          <div class="field full"><label>原密码<span class="req">*</span></label>
+            <input class="input" id="oldPassword" type="password" autocomplete="current-password"></div>
+          <div class="field"><label>新密码<span class="req">*</span></label>
+            <input class="input" id="newPassword" type="password" placeholder="至少 6 位" autocomplete="new-password"></div>
+          <div class="field"><label>确认新密码<span class="req">*</span></label>
+            <input class="input" id="confirmPassword" type="password" autocomplete="new-password"></div>
+          <div class="field full">
+            <button class="btn warn" type="submit" id="pwdBtn">修改密码</button>
+            <div class="dim" style="margin-top:8px">修改成功后需要重新登录</div>
+          </div>
+        </form>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  async function fill() {
+    const u = await Session.require();
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    const p = await Api.get('/api/auth', { action: 'me' });
+    const me = p.user;
+    document.getElementById('username').value = me.username;
+    document.getElementById('studentNo').value = me.studentNo || '—';
+    document.getElementById('realName').value = me.realName || '';
+    document.getElementById('className').value = me.className || '';
+    document.getElementById('phone').value = me.phone || '';
+    document.getElementById('email').value = me.email || '';
+    document.getElementById('gender').value = me.gender || '';
+    document.getElementById('showName').textContent = me.realName || me.username;
+    document.getElementById('showMeta').textContent =
+      `${me.role === 'admin' ? '赛事管理员' : '参赛学生'} · ${me.className || '未填写班级'}`;
+    document.getElementById('bigAvatar').textContent = (me.realName || me.username).slice(0, 1);
+  }
+
+  document.getElementById('profileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('saveBtn');
+    const d = {
+      realName: realName.value.trim(),
+      className: className.value.trim(),
+      phone: phone.value.trim(),
+      email: document.getElementById('email').value.trim(),
+      gender: gender.value,
+    };
+    if (d.realName.length < 2) return toast('请输入真实姓名', 'error');
+    if (d.phone && !/^1[3-9]\d{9}$/.test(d.phone)) return toast('手机号格式不正确', 'error');
+    if (d.email && !/^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(d.email)) return toast('邮箱格式不正确', 'error');
+    btn.disabled = true;
+    try {
+      await Api.patch('/api/users?action=profile', d);
+      toast('资料已保存');
+      Session.cache = null;
+      fill();
+    } catch (err) { toast(err.message, 'error'); }
+    finally { btn.disabled = false; }
+  });
+
+  document.getElementById('pwdForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('pwdBtn');
+    const d = {
+      oldPassword: document.getElementById('oldPassword').value,
+      newPassword: document.getElementById('newPassword').value,
+      confirmPassword: document.getElementById('confirmPassword').value,
+    };
+    if (!d.oldPassword) return toast('请输入原密码', 'error');
+    if (d.newPassword.length < 6) return toast('新密码至少 6 位', 'error');
+    if (d.newPassword !== d.confirmPassword) return toast('两次输入的新密码不一致', 'error');
+    btn.disabled = true;
+    try {
+      await Api.patch('/api/users?action=password', d);
+      toast('密码修改成功，即将重新登录');
+      setTimeout(() => Session.logout(), 900);
+    } catch (err) { toast(err.message, 'error'); }
+    finally { btn.disabled = false; }
+  });
+
+  fill();
+</script>
+</body>
+</html>

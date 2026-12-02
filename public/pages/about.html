@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>关于系统 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my">我的报名</a>
+      <a href="/my-results">我的成绩</a>
+      <a href="/notifications">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+      <a href="/about" class="active">关于系统</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero" style="background:linear-gradient(120deg,#0d47a1,#5b21b6)">
+      <h1>关于校园赛事报名管理系统</h1>
+      <p>互联网应用开发技术课程项目 · 基于 HTML/CSS/JS + Serverless Functions + Neon PostgreSQL 实现</p>
+    </section>
+
+    <div class="panel-grid" style="margin-bottom:20px">
+      <section class="card card-pad">
+        <h2 style="font-size:17px;margin-bottom:12px">系统公告</h2>
+        <div id="news"><div class="skeleton" style="height:80px"></div></div>
+      </section>
+      <section class="card card-pad">
+        <h2 style="font-size:17px;margin-bottom:12px">运行状态</h2>
+        <div class="kv-list" style="grid-template-columns:1fr">
+          <div class="kv"><span>应用版本</span><span>v1.0.0</span></div>
+          <div class="kv"><span>数据库驱动</span><span id="dbDriver">检测中…</span></div>
+          <div class="kv"><span>数据库连通</span><span id="dbOk">检测中…</span></div>
+          <div class="kv"><span>部署平台</span><span>Vercel Serverless</span></div>
+        </div>
+      </section>
+    </div>
+
+    <section class="card card-pad">
+      <h2 style="font-size:17px;margin-bottom:14px">技术架构</h2>
+      <div class="form-grid">
+        <div><b>视图层 View</b><p class="dim">纯 HTML + CSS + 原生 JavaScript，移动优先响应式布局，支持亮/暗主题。</p></div>
+        <div><b>控制层 Controller</b><p class="dim">/api 下的 Serverless Functions，负责参数校验、身份鉴权与统一 JSON 响应。</p></div>
+        <div><b>模型层 Model</b><p class="dim">/lib/models.js 封装 DAO，/lib/db.js 管理连接，全部使用参数化 SQL。</p></div>
+        <div><b>安全措施</b><p class="dim">bcrypt 密码哈希、HttpOnly JWT Cookie、服务端二次鉴权、XSS 转义、登录限流。</p></div>
+      </div>
+      <div class="auth-tip" style="margin-top:8px">
+        <span>🔐</span><span>演示账号：管理员 <b>admin / admin</b>，学生 <b>20240001 / 123456</b>。
+        所有密码在数据库中均以 bcrypt 哈希形式保存。</span>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  async function load() {
+    const user = await Session.get();
+    Session.renderTop(document.getElementById('userArea'), user);
+    try {
+      const d = await Api.get('/api/stats', { action: 'public' });
+      document.getElementById('news').innerHTML = d.news.length
+        ? d.news.map((n) => `
+          <div class="tl-item">
+            <span class="tl-dot"></span>
+            <div>
+              <b>${esc(n.title)}</b> ${n.pinned ? '<span class="badge info">置顶</span>' : ''}
+              <p class="muted" style="margin:4px 0 0">${esc(n.content)}</p>
+              <div class="dim">${Fmt.date(n.created_at)}</div>
+            </div>
+          </div>`).join('')
+        : '<p class="dim">暂无公告</p>';
+    } catch (e) {
+      document.getElementById('news').innerHTML = `<p class="dim">公告加载失败：${esc(e.message)}</p>`;
+    }
+    try {
+      const s = await Api.get('/api/setup', { action: 'status' });
+      document.getElementById('dbDriver').textContent = s.health.driver || '—';
+      document.getElementById('dbOk').innerHTML = s.health.ok
+        ? '<span class="badge approved">正常</span>'
+        : '<span class="badge rejected">异常</span>';
+    } catch {
+      document.getElementById('dbOk').innerHTML = '<span class="badge rejected">异常</span>';
+    }
+  }
+  load();
+</script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>赛事管理 · 赛事管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="admin-shell">
+  <div class="sb-mask" id="sbMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/admin"><span class="brand-logo">🏆</span><span>赛事管理后台</span></a>
+    <nav>
+      <a href="/admin"><span class="i">📊</span>数据看板</a>
+      <a href="/admin/events" class="active"><span class="i">📅</span>赛事管理</a>
+      <a href="/admin/registrations"><span class="i">📝</span>报名审核</a>
+      <a href="/admin/results"><span class="i">🏅</span>成绩管理</a>
+      <a href="/admin/users"><span class="i">👥</span>用户管理</a>
+      <a href="/admin/notifications"><span class="i">✉️</span>通知与邮件</a>
+      <a href="/" target="_blank"><span class="i">🌐</span>前台首页</a>
+    </nav>
+    <div class="foot">v1.1.0 · Serverless</div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <button class="icon-btn menu-btn" id="menuBtn">☰</button>
+      <h1>赛事管理</h1>
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </header>
+
+    <main class="admin-page">
+      <div class="card toolbar" style="margin-bottom:16px">
+        <div class="search-box">
+          <span class="ico">🔍</span>
+          <input class="input" id="kw" placeholder="搜索赛事名称 / 地点…">
+        </div>
+        <select class="select" id="catFilter" style="max-width:150px"><option value="">全部分类</option></select>
+        <select class="select" id="statusFilter" style="max-width:140px">
+          <option value="">全部状态</option>
+          <option value="published">报名中</option>
+          <option value="draft">草稿</option>
+          <option value="closed">已结束</option>
+        </select>
+        <button class="btn" id="addBtn">+ 新增赛事</button>
+      </div>
+
+      <div id="listWrap"></div>
+      <div class="pager" id="pager"></div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const state = { keyword: '', categoryId: '', status: '', page: 1, pageSize: 10 };
+  let cats = [];
+
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sbMask');
+  document.getElementById('menuBtn').addEventListener('click', () => { sb.classList.add('open'); mask.classList.add('show'); });
+  mask.addEventListener('click', () => { sb.classList.remove('open'); mask.classList.remove('show'); });
+
+  /* --------------------------- 列表 --------------------------- */
+  function rowHtml(e) {
+    const pct = Math.min(100, Math.round((e.approved_count / Math.max(1, e.quota)) * 100));
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:22px">${esc(e.cover_emoji || '🏅')}</span>
+          <div>
+            <b>${esc(e.title)}</b>
+            <div class="dim">${esc(e.category_name || '未分类')} · ${esc(e.level || '')}</div>
+          </div>
+        </div>
+      </td>
+      <td>${esc(e.location)}<div class="dim">🗓 ${Fmt.date(e.event_time)}</div></td>
+      <td>${Fmt.date(e.sign_end)}<div class="dim">${Fmt.remain(e.sign_end).text}</div></td>
+      <td style="min-width:120px">
+        <div class="dim">${e.approved_count}/${e.quota} · ${pct}%</div>
+        <div class="progress ${pct >= 80 ? 'hot' : ''}" style="height:5px"><i style="width:${pct}%"></i></div>
+      </td>
+      <td>${Status.badge(e.status)}${e.is_full ? ' <span class="badge full">满</span>' : ''}</td>
+      <td>
+        <div class="actions">
+          <button class="btn ghost sm" data-edit="${e.id}">编辑</button>
+          <button class="btn ${e.status === 'published' ? 'ghost' : 'soft'} sm" data-toggle="${e.id}" data-s="${e.status}">
+            ${e.status === 'published' ? '下架' : '发布'}</button>
+          <a class="btn ghost sm" href="/admin/registrations?eventId=${e.id}">报名</a>
+          <button class="btn ghost sm" data-del="${e.id}" style="color:var(--danger)">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:160px"></div></div>`;
+    try {
+      const d = await Api.get('/api/events', {
+        keyword: state.keyword, categoryId: state.categoryId, status: state.status,
+        page: state.page, pageSize: state.pageSize,
+      });
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('📅', '暂无赛事', '点击右上角「新增赛事」创建第一场活动')}</div>`;
+        document.getElementById('pager').innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = `<div class="table-wrap"><table class="data">
+        <thead><tr><th>赛事</th><th>地点 / 时间</th><th>报名截止</th><th>名额</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>${d.rows.map(rowHtml).join('')}</tbody></table></div>`;
+      renderPager(document.getElementById('pager'), d, (p) => { state.page = p; load(); });
+      bindActions(d.rows);
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  function bindActions(rows) {
+    const byId = new Map(rows.map((r) => [String(r.id), r]));
+    document.querySelectorAll('[data-edit]').forEach((b) =>
+      b.addEventListener('click', () => openForm(byId.get(b.dataset.edit))));
+    document.querySelectorAll('[data-toggle]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const isPub = b.dataset.s === 'published';
+        const ok = await confirmBox(isPub ? '下架后该赛事将不再接受新报名，确定下架？' : '发布后学生即可看到并报名该赛事，确定发布？',
+          { danger: isPub, okText: isPub ? '确定下架' : '确定发布' });
+        if (!ok) return;
+        try {
+          await Api.patch(`/api/events?id=${b.dataset.toggle}`, { status: isPub ? 'closed' : 'published' });
+          toast(isPub ? '已下架' : '已发布'); load();
+        } catch (e) { toast(e.message, 'error'); }
+      }));
+    document.querySelectorAll('[data-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const ok = await confirmBox('删除后该赛事的报名记录将一并删除，且不可恢复。确定删除？', { okText: '确定删除' });
+        if (!ok) return;
+        try {
+          await Api.del(`/api/events?id=${b.dataset.del}`);
+          toast('已删除'); load();
+        } catch (e) { toast(e.message, 'error'); }
+      }));
+  }
+
+  /* --------------------------- 表单 --------------------------- */
+  function formHtml(e) {
+    const isEdit = Boolean(e?.id);
+    const v = (k, d = '') => esc(e?.[k] ?? d);
+    const nowPlus = (d) => Fmt.toInput(new Date(Date.now() + d * 86400000).toISOString());
+    return `
+      <form id="evForm" class="form-grid">
+        <div class="field full"><label>赛事名称<span class="req">*</span></label>
+          <input class="input" name="title" value="${v('title')}" placeholder="如：2026 秋季校园马拉松"></div>
+        <div class="field"><label>赛事分类<span class="req">*</span></label>
+          <select class="select" name="categoryId">
+            ${cats.map((c) => `<option value="${c.id}" ${String(e?.category_id) === String(c.id) ? 'selected' : ''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}
+          </select></div>
+        <div class="field"><label>赛事级别</label>
+          <select class="select" name="level">
+            ${['校级', '院级', '市级'].map((l) => `<option ${e?.level === l ? 'selected' : ''}>${l}</option>`).join('')}
+          </select></div>
+        <div class="field full"><label>比赛地点<span class="req">*</span></label>
+          <input class="input" name="location" value="${v('location')}" placeholder="如：东校区体育场"></div>
+        <div class="field"><label>报名开始<span class="req">*</span></label>
+          <input class="input" type="datetime-local" name="signStart"
+                 value="${isEdit ? Fmt.toInput(e.sign_start) : nowPlus(0)}"></div>
+        <div class="field"><label>报名截止<span class="req">*</span></label>
+          <input class="input" type="datetime-local" name="signEnd"
+                 value="${isEdit ? Fmt.toInput(e.sign_end) : nowPlus(14)}"></div>
+        <div class="field"><label>比赛时间<span class="req">*</span></label>
+          <input class="input" type="datetime-local" name="eventTime"
+                 value="${isEdit ? Fmt.toInput(e.event_time) : nowPlus(21)}"></div>
+        <div class="field"><label>名额上限<span class="req">*</span></label>
+          <input class="input" type="number" min="1" max="10000" name="quota" value="${e?.quota ?? 50}"></div>
+        <div class="field"><label>每人限报</label>
+          <input class="input" type="number" min="1" max="5" name="perUserLimit" value="${e?.per_user_limit ?? 1}"></div>
+        <div class="field"><label>报名费用（元）</label>
+          <input class="input" type="number" min="0" step="0.01" name="fee" value="${e?.fee ?? 0}"></div>
+        <div class="field"><label>展示图标</label>
+          <input class="input" name="coverEmoji" value="${v('cover_emoji', '🏅')}" maxlength="8"></div>
+        <div class="field"><label>成绩排序方向</label>
+          <select class="select" name="scoreOrder">
+            <option value="asc" ${e?.score_order !== 'desc' ? 'selected' : ''}>越小越好（计时类，如跑步）</option>
+            <option value="desc" ${e?.score_order === 'desc' ? 'selected' : ''}>越大越好（距离/得分类）</option>
+          </select>
+          <div class="hint">决定成绩录入后名次的排序方式</div></div>
+        <div class="field"><label>发布状态</label>
+          <select class="select" name="status">
+            <option value="published" ${e?.status === 'published' ? 'selected' : ''}>立即发布（学生可报名）</option>
+            <option value="draft" ${(!e || e?.status === 'draft') ? 'selected' : ''}>保存为草稿</option>
+            <option value="closed" ${e?.status === 'closed' ? 'selected' : ''}>已结束</option>
+          </select></div>
+        <div class="field full"><label>赛事介绍</label>
+          <textarea class="textarea" name="description" placeholder="竞赛规程、参赛资格、注意事项等">${esc(e?.description ?? '')}</textarea></div>
+      </form>`;
+  }
+
+  function openForm(e) {
+    const isEdit = Boolean(e?.id);
+    modal({
+      title: isEdit ? '编辑赛事' : '新增赛事',
+      body: formHtml(e),
+      okText: isEdit ? '保存修改' : '创建赛事',
+      width: 720,
+      async onOk(mask) {
+        const f = mask.querySelector('#evForm');
+        const val = (n) => f[n].value.trim();
+        const payload = {
+          title: val('title'), categoryId: val('categoryId'), level: val('level'),
+          location: val('location'), signStart: val('signStart'), signEnd: val('signEnd'),
+          eventTime: val('eventTime'), quota: val('quota'), perUserLimit: val('perUserLimit'),
+          fee: val('fee'), coverEmoji: val('coverEmoji'), scoreOrder: val('scoreOrder'),
+          status: val('status'),
+          description: val('description'),
+        };
+        // 前端校验：必填 + 时间先后顺序
+        if (!payload.title || payload.title.length < 2) { toast('请填写赛事名称', 'error'); return false; }
+        if (!payload.location) { toast('请填写比赛地点', 'error'); return false; }
+        if (!payload.signStart || !payload.signEnd || !payload.eventTime) { toast('请选择完整的时间', 'error'); return false; }
+        if (new Date(payload.signStart) >= new Date(payload.signEnd)) { toast('报名截止必须晚于报名开始', 'error'); return false; }
+        if (new Date(payload.signEnd) >= new Date(payload.eventTime)) { toast('比赛时间必须晚于报名截止', 'error'); return false; }
+        if (!(Number(payload.quota) > 0)) { toast('名额必须大于 0', 'error'); return false; }
+
+        const res = isEdit
+          ? await Api.put(`/api/events?id=${e.id}`, payload)
+          : await Api.post('/api/events', payload);
+        toast(res.message || '操作成功');
+        load();
+      },
+    });
+  }
+
+  /* --------------------------- 事件绑定 --------------------------- */
+  document.getElementById('kw').addEventListener('input', debounce((ev) => {
+    state.keyword = ev.target.value.trim(); state.page = 1; load();
+  }, 350));
+  document.getElementById('catFilter').addEventListener('change', (ev) => {
+    state.categoryId = ev.target.value; state.page = 1; load();
+  });
+  document.getElementById('statusFilter').addEventListener('change', (ev) => {
+    state.status = ev.target.value; state.page = 1; load();
+  });
+  document.getElementById('addBtn').addEventListener('click', () => openForm(null));
+
+  (async () => {
+    const u = await Session.require('admin');
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    try {
+      const d = await Api.get('/api/events', { action: 'categories' });
+      cats = d.rows;
+      document.getElementById('catFilter').innerHTML =
+        '<option value="">全部分类</option>' +
+        cats.map((c) => `<option value="${c.id}">${esc(c.icon)} ${esc(c.name)}</option>`).join('');
+    } catch { /* ignore */ }
+    load();
+  })();
+</script>
+</body>
+</html>

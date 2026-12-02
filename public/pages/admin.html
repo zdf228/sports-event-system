@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>数据看板 · 赛事管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="admin-shell">
+  <div class="sb-mask" id="sbMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/admin"><span class="brand-logo">🏆</span><span>赛事管理后台</span></a>
+    <nav>
+      <a href="/admin" class="active"><span class="i">📊</span>数据看板</a>
+      <a href="/admin/events"><span class="i">📅</span>赛事管理</a>
+      <a href="/admin/registrations"><span class="i">📝</span>报名审核</a>
+      <a href="/admin/results"><span class="i">🏅</span>成绩管理</a>
+      <a href="/admin/users"><span class="i">👥</span>用户管理</a>
+      <a href="/admin/notifications"><span class="i">✉️</span>通知与邮件</a>
+      <a href="/" target="_blank"><span class="i">🌐</span>前台首页</a>
+    </nav>
+    <div class="foot">v1.1.0 · Serverless</div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <button class="icon-btn menu-btn" id="menuBtn">☰</button>
+      <h1>数据看板</h1>
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <button class="icon-btn" id="refreshBtn" title="刷新数据">⟳</button>
+      <div id="userArea"></div>
+    </header>
+
+    <main class="admin-page">
+      <div class="stat-grid" id="statGrid">
+        <div class="stat-card"><div class="skeleton" style="height:60px"></div></div>
+        <div class="stat-card"><div class="skeleton" style="height:60px"></div></div>
+        <div class="stat-card"><div class="skeleton" style="height:60px"></div></div>
+        <div class="stat-card"><div class="skeleton" style="height:60px"></div></div>
+      </div>
+
+      <div class="panel-grid" style="margin-bottom:16px">
+        <section class="card card-pad">
+          <div class="section-head"><h2 style="font-size:16px">各分类报名分布</h2>
+            <span class="dim">按通过审核人数统计</span></div>
+          <div class="bars" id="catBars"></div>
+        </section>
+
+        <section class="card card-pad">
+          <div class="section-head"><h2 style="font-size:16px">赛事热度 TOP5</h2></div>
+          <div class="bars" id="hotBars"></div>
+        </section>
+      </div>
+
+      <div class="panel-grid">
+        <section class="card">
+          <div class="section-head" style="padding:16px 20px 0">
+            <h2 style="font-size:16px">待审核报名</h2>
+            <a class="btn soft sm" href="/admin/registrations?status=pending">全部处理</a>
+          </div>
+          <div id="pendingList" style="padding:12px 20px 18px"></div>
+        </section>
+
+        <section class="card card-pad">
+          <div class="section-head"><h2 style="font-size:16px">最近操作日志</h2></div>
+          <div class="timeline" id="logList"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  // 侧边栏（移动端抽屉）
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sbMask');
+  document.getElementById('menuBtn').addEventListener('click', () => {
+    sb.classList.add('open'); mask.classList.add('show');
+  });
+  mask.addEventListener('click', () => { sb.classList.remove('open'); mask.classList.remove('show'); });
+
+  function bars(rows, labelKey, valKey, emptyText) {
+    if (!rows || !rows.length) return `<p class="dim">${emptyText}</p>`;
+    const max = Math.max(...rows.map((r) => Number(r[valKey]) || 0), 1);
+    return rows.map((r) => {
+      const v = Number(r[valKey]) || 0;
+      return `<div class="bar-row">
+        <span title="${esc(r[labelKey])}">${esc((r.icon ? r.icon + ' ' : '') + r[labelKey])}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.round((v / max) * 100)}%"></div></div>
+        <span class="bar-val">${v}</span>
+      </div>`;
+    }).join('');
+  }
+
+  async function load() {
+    try {
+      const d = await Api.get('/api/stats');
+      const o = d.overview;
+      document.getElementById('statGrid').innerHTML = `
+        <div class="stat-card"><div class="lab">📅 赛事总数</div><div class="val">${o.event_total}</div>
+          <div class="sub">其中 ${o.event_published} 场已发布</div></div>
+        <div class="stat-card"><div class="lab">📝 报名总量</div><div class="val">${o.reg_total}</div>
+          <div class="sub">近 7 天新增 ${o.reg_week} 条</div></div>
+        <div class="stat-card"><div class="lab">⏳ 待审核</div><div class="val" style="color:var(--warn)">${o.reg_pending}</div>
+          <div class="sub">已通过 ${o.reg_approved} 条</div></div>
+        <div class="stat-card"><div class="lab">👥 注册学生</div><div class="val">${o.user_total}</div>
+          <div class="sub">含演示账号</div></div>`;
+
+      document.getElementById('catBars').innerHTML = bars(d.byCategory, 'name', 'cnt', '暂无数据');
+      document.getElementById('hotBars').innerHTML = bars(d.hot, 'title', 'cnt', '暂无数据');
+
+      document.getElementById('pendingList').innerHTML = d.recentPending.length
+        ? `<div class="table-wrap"><table class="data">
+            <thead><tr><th>参赛者</th><th>赛事</th><th>提交时间</th><th>操作</th></tr></thead>
+            <tbody>${d.recentPending.map((r) => `
+              <tr>
+                <td><b>${esc(r.real_name)}</b><div class="dim">${esc(r.student_no)} · ${esc(r.class_name || '')}</div></td>
+                <td>${esc(r.cover_emoji || '')} ${esc(r.event_title)}</td>
+                <td class="dim">${Fmt.fromNow(r.created_at)}</td>
+                <td><div class="actions">
+                  <button class="btn success sm" data-ok="${r.id}">通过</button>
+                  <button class="btn ghost sm" data-no="${r.id}">驳回</button>
+                </div></td>
+              </tr>`).join('')}</tbody></table></div>`
+        : `<div class="empty" style="padding:26px"><div class="ico">✅</div>没有待审核的报名</div>`;
+
+      bindReview(document.getElementById('pendingList'));
+
+      try {
+        const logs = await Api.get('/api/stats', { action: 'logs' });
+        document.getElementById('logList').innerHTML = logs.rows.length
+          ? logs.rows.slice(0, 8).map((l) => `
+            <div class="tl-item"><span class="tl-dot"></span>
+              <div><b>${esc(l.username || '匿名')}</b> <span class="badge">${esc(l.action)}</span>
+              <div class="dim">${esc(l.target || '')} ${esc(l.detail || '')} · ${Fmt.fromNow(l.created_at)}</div></div>
+            </div>`).join('')
+          : '<p class="dim">暂无日志</p>';
+      } catch { document.getElementById('logList').innerHTML = '<p class="dim">日志加载失败</p>'; }
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  }
+
+  function bindReview(scope) {
+    scope.querySelectorAll('[data-ok]').forEach((b) => b.addEventListener('click', async () => {
+      b.disabled = true;
+      try { await Api.patch(`/api/registrations?id=${b.dataset.ok}&action=review`, { status: 'approved', note: '符合参赛条件，同意报名' }); toast('已通过审核'); load(); }
+      catch (e) { toast(e.message, 'error'); b.disabled = false; }
+    }));
+    scope.querySelectorAll('[data-no]').forEach((b) => b.addEventListener('click', () => {
+      let note = '';
+      modal({
+        title: '驳回报名',
+        body: `<div class="field"><label>驳回原因<span class="req">*</span></label>
+          <textarea class="textarea" id="rejectNote" placeholder="请填写驳回原因，将展示给报名学生"></textarea></div>`,
+        okText: '确认驳回', danger: true,
+        async onOk(m) {
+          const noteEl = m.querySelector('#rejectNote');
+          if (!noteEl.value.trim()) { toast('请填写驳回原因', 'error'); return false; }
+          await Api.patch(`/api/registrations?id=${b.dataset.no}&action=review`,
+            { status: 'rejected', note: noteEl.value.trim() });
+          toast('已驳回该报名'); load();
+        },
+      });
+    }));
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', () => { toast('正在刷新…', 'info', 800); load(); });
+
+  (async () => {
+    const u = await Session.require('admin');
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    load();
+  })();
+</script>
+</body>
+</html>

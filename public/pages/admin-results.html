@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>成绩管理 · 赛事管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="admin-shell">
+  <div class="sb-mask" id="sbMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/admin"><span class="brand-logo">🏆</span><span>赛事管理后台</span></a>
+    <nav>
+      <a href="/admin"><span class="i">📊</span>数据看板</a>
+      <a href="/admin/events"><span class="i">📅</span>赛事管理</a>
+      <a href="/admin/registrations"><span class="i">📝</span>报名审核</a>
+      <a href="/admin/results" class="active"><span class="i">🏅</span>成绩管理</a>
+      <a href="/admin/users"><span class="i">👥</span>用户管理</a>
+      <a href="/admin/notifications"><span class="i">✉️</span>通知与邮件</a>
+      <a href="/" target="_blank"><span class="i">🌐</span>前台首页</a>
+    </nav>
+    <div class="foot">v1.1.0 · Serverless</div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <button class="icon-btn menu-btn" id="menuBtn">☰</button>
+      <h1>成绩管理</h1>
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </header>
+
+    <main class="admin-page">
+      <div class="card card-pad" style="margin-bottom:16px">
+        <div class="auth-tip" style="margin:0">
+          <span>ℹ️</span>
+          <span>为「已通过审核」的参赛者录入成绩后，系统会自动按成绩排序计算名次与奖项；
+          点击「公布成绩」可一次性向全部参赛者发送站内通知与邮件。</span>
+        </div>
+      </div>
+
+      <div class="stat-grid" id="statGrid"></div>
+
+      <div class="card toolbar" style="margin:16px 0">
+        <div class="search-box">
+          <span class="ico">🔍</span>
+          <input class="input" id="kw" placeholder="搜索赛事名称…">
+        </div>
+        <span class="dim" id="totalTip"></span>
+      </div>
+
+      <div id="listWrap"></div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sbMask');
+  document.getElementById('menuBtn').addEventListener('click', () => { sb.classList.add('open'); mask.classList.add('show'); });
+  mask.addEventListener('click', () => { sb.classList.remove('open'); mask.classList.remove('show'); });
+
+  let allEvents = [];
+
+  function rowHtml(e) {
+    const done = e.recorded > 0;
+    const full = e.approved > 0 && e.recorded >= e.approved;
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span style="font-size:22px">${esc(e.cover_emoji || '🏅')}</span>
+          <div><b>${esc(e.title)}</b>
+            <div class="dim">${Fmt.date(e.event_time)}</div></div>
+        </div>
+      </td>
+      <td>${e.approved} 人</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <b>${e.recorded}</b>
+          <div class="progress" style="width:90px;height:5px">
+            <i style="width:${e.approved ? Math.min(100, (e.recorded / e.approved) * 100) : 0}%"></i>
+          </div>
+        </div>
+      </td>
+      <td>${Status.badge(e.status)}</td>
+      <td>
+        <div class="actions">
+          <button class="btn ${done ? 'soft' : ''} sm" data-entry="${e.id}">
+            ${done ? '编辑成绩' : '录入成绩'}</button>
+          <a class="btn ghost sm" href="/results?eventId=${e.id}" target="_blank">查看公示</a>
+          <button class="btn ghost sm" data-publish="${e.id}" ${done ? '' : 'disabled'}>公布成绩</button>
+        </div>
+      </td>
+    </tr>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:160px"></div></div>`;
+    try {
+      const { rows } = await Api.get('/api/results', { action: 'overview' });
+      allEvents = rows;
+      const totalRecorded = rows.reduce((a, b) => a + b.recorded, 0);
+      const totalApproved = rows.reduce((a, b) => a + b.approved, 0);
+      const needEntry = rows.filter((e) => e.approved > 0 && e.recorded < e.approved).length;
+      document.getElementById('statGrid').innerHTML = `
+        <div class="stat-card"><div class="lab">赛事总数</div><div class="val">${rows.length}</div><div class="sub">含草稿与已结束</div></div>
+        <div class="stat-card"><div class="lab">已录入成绩</div><div class="val">${totalRecorded}</div><div class="sub">条成绩记录</div></div>
+        <div class="stat-card"><div class="lab">参赛人数</div><div class="val">${totalApproved}</div><div class="sub">审核通过人数</div></div>
+        <div class="stat-card"><div class="lab">待录入赛事</div><div class="val" style="color:var(--warn)">${needEntry}</div><div class="sub">仍有参赛者未录成绩</div></div>`;
+      render(list());
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  function list() {
+    const kw = document.getElementById('kw').value.trim();
+    return kw ? allEvents.filter((e) => e.title.includes(kw)) : allEvents;
+  }
+
+  function render(rows) {
+    const wrap = document.getElementById('listWrap');
+    document.getElementById('totalTip').textContent = `共 ${rows.length} 场赛事`;
+    if (!rows.length) {
+      wrap.innerHTML = `<div class="card">${emptyState('🏅', '没有匹配的赛事', '换个关键词试试')}</div>`;
+      return;
+    }
+    wrap.innerHTML = `<div class="table-wrap"><table class="data">
+      <thead><tr><th>赛事</th><th>参赛人数</th><th>已录入成绩</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>${rows.map(rowHtml).join('')}</tbody></table></div>`;
+    bind();
+  }
+
+  function bind() {
+    document.querySelectorAll('[data-entry]').forEach((b) =>
+      b.addEventListener('click', () => openEntry(Number(b.dataset.entry))));
+    document.querySelectorAll('[data-publish]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const ev = allEvents.find((x) => String(x.id) === b.dataset.publish);
+        const scope = await confirmBox(
+          `将向「${ev.title}」全部 ${ev.recorded} 位已录入成绩的参赛者发送成绩通知（站内通知 + 邮件），并把赛事状态置为已结束。确定公布？`,
+          { danger: false, okText: '确定公布' });
+        if (!scope) return;
+        try {
+          const r = await Api.post('/api/results?action=publish', { eventId: Number(b.dataset.publish) });
+          toast(r.message);
+          load();
+        } catch (e) { toast(e.message, 'error'); }
+      }));
+  }
+
+  /**
+   * 成绩录入弹窗：一次展示该赛事全部参赛者，
+   * 总分 / 成绩展示 / 名次 三列可批量填写，保存时逐条提交。
+   */
+  async function openEntry(eventId) {
+    const ev = allEvents.find((e) => e.id === eventId);
+    let candidates = [];
+    try {
+      const d = await Api.get('/api/results', { action: 'candidates', eventId });
+      candidates = d.rows;
+    } catch (e) { return toast(e.message, 'error'); }
+
+    if (!candidates.length) {
+      return toast('该赛事还没有审核通过的参赛者', 'warn');
+    }
+
+    const body = `
+      <div class="auth-tip" style="margin:0 0 12px">
+        <span>💡</span>
+        <span>成绩数值用于自动排序：计时类项目填分钟数（如 118.5），得分类项目直接填分数（如 92）。
+        名次会在保存后自动重算，无需手工填写。</span>
+      </div>
+      <div class="entry-list">
+        <div class="entry-row head">
+          <span>参赛者</span><span>成绩数值</span><span>展示文本</span><span class="rank-col">名次</span>
+        </div>
+        ${candidates.map((c) => `
+          <div class="entry-row" data-uid="${c.user_id}">
+            <div class="name">
+              <b>${esc(c.real_name)}</b>
+              <span class="dim">${esc(c.class_name || '')} · ${esc(c.student_no)}</span>
+            </div>
+            <input class="input" data-score placeholder="如 118.5" value="${c.score ?? ''}">
+            <input class="input" data-text placeholder="如 1:58:30" value="${esc(c.score_text || '')}">
+            <span class="rank-col medal-tag ${c.rank_no <= 3 ? 'g' + c.rank_no : ''}">
+              ${c.rank_no ? Fmt.rank(c.rank_no) : '—'}
+            </span>
+          </div>`).join('')}
+      </div>`;
+
+    modal({
+      title: `录入成绩 · ${ev.title}`,
+      body,
+      width: 680,
+      okText: '保存全部成绩',
+      async onOk(mask) {
+        const rows = [...mask.querySelectorAll('.entry-row[data-uid]')];
+        const payload = [];
+        for (const r of rows) {
+          const score = r.querySelector('[data-score]').value.trim();
+          if (score === '') continue;
+          if (!Number.isFinite(Number(score)) || Number(score) < 0) {
+            toast(`「${r.querySelector('.name b').textContent}」的成绩不是合法数字`, 'error');
+            return false;
+          }
+          payload.push({
+            eventId,
+            userId: Number(r.dataset.uid),
+            score: Number(score),
+            scoreText: r.querySelector('[data-text]').value.trim() || score,
+          });
+        }
+        if (!payload.length) { toast('请至少填写一位参赛者的成绩', 'error'); return false; }
+
+        let done = 0;
+        for (const p of payload) {
+          try {
+            await Api.post('/api/results', p);
+            done++;
+          } catch (e) {
+            toast(`${p.userId} 提交失败：${e.message}`, 'error');
+          }
+        }
+        toast(`已保存 ${done} 位参赛者的成绩，名次已重新计算`);
+        load();
+      },
+    });
+  }
+
+  document.getElementById('kw').addEventListener('input', debounce(() => render(list()), 250));
+
+  (async () => {
+    const u = await Session.require('admin');
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    load();
+  })();
+</script>
+</body>
+</html>

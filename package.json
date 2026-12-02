@@ -1,0 +1,24 @@
+{
+  "name": "sports-event-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Campus Sports Event Registration System - Internet Application Development Course Project",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-server.mjs",
+    "init-db": "node scripts/init-db.mjs",
+    "test": "node scripts/api-test.mjs",
+    "test:data": "node scripts/consistency-check.mjs",
+    "test:edge": "node scripts/edge-case-check.mjs",
+    "test:netlify": "node scripts/test-netlify-adapter.mjs"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.1",
+    "bcryptjs": "^3.0.3",
+    "jose": "^6.2.18",
+    "postgres": "^3.4.9"
+  },
+  "devDependencies": {
+    "pg-mem": "^3.0.14"
+  }
+}

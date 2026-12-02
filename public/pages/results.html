@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>成绩公示 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results" class="active">成绩公示</a>
+      <a href="/my">我的报名</a>
+      <a href="/notifications">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+      <a href="/about">关于系统</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <section class="hero results-hero">
+      <h1>成绩公示与奖牌榜</h1>
+      <p>所有已公布赛事的成绩单与名次，公开透明可追溯。</p>
+      <div class="hero-stats" id="heroStats">
+        <div><strong>—</strong><span>已出成绩赛事</span></div>
+        <div><strong>—</strong><span>成绩记录</span></div>
+        <div><strong>—</strong><span>金牌</span></div>
+      </div>
+    </section>
+
+    <div class="panel-grid">
+      <!-- 左：赛事成绩 -->
+      <section class="card card-pad">
+        <div class="section-head">
+          <h2 style="font-size:17px">赛事成绩单</h2>
+          <select class="select" id="eventSelect" style="max-width:280px">
+            <option value="">请选择赛事</option>
+          </select>
+        </div>
+        <div id="rankWrap"></div>
+      </section>
+
+      <!-- 右：奖牌榜 -->
+      <section class="card card-pad">
+        <div class="section-head">
+          <h2 style="font-size:17px">奖牌榜 TOP10</h2>
+        </div>
+        <div id="medalWrap"></div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  async function initUser() {
+    const u = await Session.get();
+    Session.renderTop(document.getElementById('userArea'), u);
+  }
+
+  /** 奖牌榜 */
+  async function loadMedals() {
+    const wrap = document.getElementById('medalWrap');
+    try {
+      const { rows } = await Api.get('/api/results', { action: 'medals' });
+      if (!rows.length) {
+        wrap.innerHTML = emptyState('🏅', '暂无奖牌数据', '赛事成绩录入后将会展示');
+        return;
+      }
+      wrap.innerHTML = `
+        <div class="medal-list">
+          ${rows.map((r, i) => `
+            <div class="medal-row">
+              <span class="medal-idx ${i < 3 ? 'top' : ''}">${i + 1}</span>
+              <div class="medal-info">
+                <b>${esc(r.real_name)}</b>
+                <span class="dim">${esc(r.class_name || '')}</span>
+              </div>
+              <div class="medal-counts">
+                <span title="金牌">🥇 ${r.gold}</span>
+                <span title="银牌">🥈 ${r.silver}</span>
+                <span title="铜牌">🥉 ${r.bronze}</span>
+              </div>
+            </div>`).join('')}
+        </div>`;
+      // 顶部统计
+      const gold = rows.reduce((a, b) => a + b.gold, 0);
+      document.getElementById('heroStats').innerHTML = `
+        <div><strong>${new Set(rows.map((r) => r.real_name)).size || 0}</strong><span>获奖运动员</span></div>
+        <div><strong>${rows.reduce((a, b) => a + b.total, 0)}</strong><span>成绩记录</span></div>
+        <div><strong>${gold}</strong><span>金牌</span></div>`;
+    } catch (e) {
+      wrap.innerHTML = emptyState('⚠️', '奖牌榜加载失败', e.message);
+    }
+  }
+
+  /**
+   * 赛事下拉：只列出「已录入成绩」的赛事。
+   * 改用公开接口 action=published（不暴露报名人数等管理数据），
+   * 避免游客 / 学生因无管理权限导致下拉框为空。
+   */
+  async function loadEventOptions() {
+    const sel = document.getElementById('eventSelect');
+    try {
+      const { rows } = await Api.get('/api/results', { action: 'published' });
+      if (!rows.length) {
+        sel.innerHTML = '<option value="">暂无已公布成绩的赛事</option>';
+        document.getElementById('rankWrap').innerHTML =
+          emptyState('📋', '还没有公布成绩的赛事', '赛事结束后管理员录入并公布成绩，这里会展示完整成绩单');
+        return;
+      }
+      sel.innerHTML = rows
+        .map((e) => `<option value="${e.id}">${esc(e.cover_emoji || '🏅')} ${esc(e.title)}（${e.recorded} 人）</option>`)
+        .join('');
+
+      const qs = new URLSearchParams(location.search);
+      const want = qs.get('eventId');
+      const target = rows.some((e) => String(e.id) === String(want)) ? want : String(rows[0].id);
+      sel.value = target;
+      await loadRanking(target);
+    } catch (e) {
+      sel.innerHTML = '<option value="">加载失败</option>';
+      document.getElementById('rankWrap').innerHTML = emptyState('⚠️', '赛事列表加载失败', e.message);
+    }
+  }
+
+  /** 某场赛事的成绩榜 */
+  async function loadRanking(eventId) {
+    const wrap = document.getElementById('rankWrap');
+    if (!eventId) { wrap.innerHTML = emptyState('🏅', '请选择一场赛事', '查看该赛事的完整成绩单'); return; }
+    wrap.innerHTML = `<div class="skeleton" style="height:180px"></div>`;
+    try {
+      const d = await Api.get('/api/results', { action: 'ranking', eventId });
+      if (!d.rows.length) {
+        wrap.innerHTML = emptyState('📋', '该赛事还没有录入成绩', '成绩由赛事管理员在后台录入后公示');
+        return;
+      }
+      const ev = d.event;
+      const order = ev.score_order === 'desc' ? '成绩越高名次越靠前' : '用时越短名次越靠前';
+      wrap.innerHTML = `
+        <div class="rank-head">
+          <div>
+            <h3 style="font-size:16px;margin-bottom:4px">${esc(ev.cover_emoji || '')} ${esc(ev.title)}</h3>
+            <div class="dim">📍 ${esc(ev.location)} · 🗓 ${Fmt.date(ev.event_time)} · ${order}</div>
+          </div>
+          <div class="medal-summary">
+            <span>🥇 ${d.medals.gold}</span><span>🥈 ${d.medals.silver}</span><span>🥉 ${d.medals.bronze}</span>
+          </div>
+        </div>
+        <div class="podium">
+          ${d.rows.slice(0, 3).map((r, i) => `
+            <div class="podium-item p${3 - i > 3 ? 3 : i + 1}">
+              <div class="podium-avatar">${esc((r.real_name || '?').slice(0, 1))}</div>
+              <div class="podium-name">${esc(r.real_name)}</div>
+              <div class="podium-score">${esc(r.score_text || r.score)}</div>
+              <div class="podium-rank">${['🥇 冠军', '🥈 亚军', '🥉 季军'][i] || ''}</div>
+            </div>`).join('')}
+        </div>
+        <div class="table-wrap" style="margin-top:18px">
+          <table class="data">
+            <thead><tr><th style="width:80px">名次</th><th>姓名</th><th>班级</th><th>学号</th><th>成绩</th><th>奖项</th></tr></thead>
+            <tbody>
+              ${d.rows.map((r) => `
+                <tr>
+                  <td><span class="rank-no ${r.rank_no <= 3 ? 'top' : ''}">${r.rank_no}</span></td>
+                  <td><b>${esc(r.real_name)}</b></td>
+                  <td>${esc(r.class_name || '—')}</td>
+                  <td class="dim">${esc(r.student_no)}</td>
+                  <td><b>${esc(r.score_text || r.score)}</b></td>
+                  <td>${r.award ? `<span class="badge ${r.award === '冠军' ? 'approved' : 'info'}">${esc(r.award)}</span>` : '—'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } catch (e) {
+      wrap.innerHTML = emptyState('⚠️', '成绩单加载失败', e.message);
+    }
+  }
+
+  document.getElementById('eventSelect').addEventListener('change', (e) => loadRanking(e.target.value));
+
+  (async () => {
+    await initUser();
+    await loadMedals();
+    await loadEventOptions();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>通知中心 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my">我的报名</a>
+      <a href="/my-results">我的成绩</a>
+      <a href="/notifications" class="active">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page" style="max-width:900px">
+    <div class="section-head">
+      <div>
+        <h1 style="font-size:23px">通知中心</h1>
+        <p class="dim" style="margin:4px 0 0">报名审核结果、成绩公布等消息会同时以站内通知与邮件方式送达</p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn ghost" id="readAllBtn">全部标为已读</button>
+        <a class="btn ghost" href="/profile">设置收件邮箱</a>
+      </div>
+    </div>
+
+    <div class="card card-pad" id="mailTip" style="margin-bottom:16px;display:none"></div>
+    <div id="listWrap"></div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  function itemHtml(n) {
+    const unread = n.is_read === 0;
+    return `
+      <div class="noti-item ${unread ? 'unread' : ''}" data-id="${n.id}">
+        <div class="noti-ico ${n.type}">${n.type === 'result' ? '🏅' : n.type === 'review' ? '✅' : '📢'}</div>
+        <div class="noti-main">
+          <div class="noti-title">
+            <span class="badge ${Notify.typeClass(n.type)}">${Notify.typeText(n.type)}</span>
+            ${esc(n.title)}
+            ${unread ? '<span class="dot"></span>' : ''}
+          </div>
+          <div class="noti-content">${esc(n.content)}</div>
+          <div class="noti-meta">
+            <span>${Fmt.fromNow(n.created_at)}</span>
+            <span class="mail-state">${mailLabel(n.mail_status)}</span>
+            ${n.link ? `<a href="${esc(n.link)}" data-goto="${n.id}">查看详情 →</a>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function mailLabel(s) {
+    return ({ sent: '✉️ 邮件已发送', queued: '⏳ 邮件待发送', failed: '⚠️ 邮件发送失败', skipped: '📭 仅站内通知' })[s] || '';
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:140px"></div></div>`;
+    try {
+      const d = await Api.get('/api/notifications');
+      // 邮件通道提示
+      const tip = document.getElementById('mailTip');
+      const status = await Api.get('/api/notifications', { action: 'status' }).catch(() => null);
+      if (status && !status.configured) {
+        tip.style.display = 'block';
+        tip.innerHTML = `<div class="auth-tip" style="margin:0">
+          <span>ℹ️</span><span>${esc(status.tips)}。当前为演示模式：消息会进入通知中心，但不会真实发送邮件。</span></div>`;
+      }
+
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('🔔', '还没有通知', '报名审核与成绩公布后会在这里收到消息')}</div>`;
+        return;
+      }
+      wrap.innerHTML = `<div class="card"><div class="noti-list">${d.rows.map(itemHtml).join('')}</div></div>`;
+
+      wrap.querySelectorAll('[data-goto]').forEach((a) =>
+        a.addEventListener('click', async () => {
+          try { await Api.patch(`/api/notifications?id=${a.dataset.goto}`); } catch { /* ignore */ }
+        }));
+      Notify.badge();
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  document.getElementById('readAllBtn').addEventListener('click', async () => {
+    try {
+      const r = await Api.patch('/api/notifications?action=readAll', {});
+      toast(r.message || '已全部标为已读');
+      load();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+
+  (async () => {
+    const u = await Session.require();
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    await load();
+  })();
+</script>
+</body>
+</html>

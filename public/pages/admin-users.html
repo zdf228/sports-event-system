@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>用户管理 · 赛事管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="admin-shell">
+  <div class="sb-mask" id="sbMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/admin"><span class="brand-logo">🏆</span><span>赛事管理后台</span></a>
+    <nav>
+      <a href="/admin"><span class="i">📊</span>数据看板</a>
+      <a href="/admin/events"><span class="i">📅</span>赛事管理</a>
+      <a href="/admin/registrations"><span class="i">📝</span>报名审核</a>
+      <a href="/admin/results"><span class="i">🏅</span>成绩管理</a>
+      <a href="/admin/users" class="active"><span class="i">👥</span>用户管理</a>
+      <a href="/admin/notifications"><span class="i">✉️</span>通知与邮件</a>
+      <a href="/" target="_blank"><span class="i">🌐</span>前台首页</a>
+    </nav>
+    <div class="foot">v1.1.0 · Serverless</div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <button class="icon-btn menu-btn" id="menuBtn">☰</button>
+      <h1>用户管理</h1>
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </header>
+
+    <main class="admin-page">
+      <div class="card toolbar" style="margin-bottom:16px">
+        <div class="search-box">
+          <span class="ico">🔍</span>
+          <input class="input" id="kw" placeholder="搜索用户名 / 姓名 / 班级…">
+        </div>
+        <span class="dim" id="totalTip"></span>
+      </div>
+
+      <div id="listWrap"></div>
+      <div class="pager" id="pager"></div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const state = { keyword: '', page: 1, pageSize: 10 };
+
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sbMask');
+  document.getElementById('menuBtn').addEventListener('click', () => { sb.classList.add('open'); mask.classList.add('show'); });
+  mask.addEventListener('click', () => { sb.classList.remove('open'); mask.classList.remove('show'); });
+
+  function rowHtml(u) {
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="avatar">${esc((u.real_name || u.username).slice(0, 1))}</span>
+          <div><b>${esc(u.real_name || '未填写')}</b>
+            <div class="dim">@${esc(u.username)}</div></div>
+        </div>
+      </td>
+      <td>${esc(u.student_no || '—')}</td>
+      <td>${esc(u.class_name || '—')}</td>
+      <td>${esc(u.phone || '—')}<div class="dim">${esc(u.email || '未填邮箱')}</div></td>
+      <td>${u.reg_cnt} 条</td>
+      <td>${u.status === 1 ? '<span class="badge approved">正常</span>' : '<span class="badge rejected">已禁用</span>'}</td>
+      <td class="dim">${u.last_login_at ? Fmt.fromNow(u.last_login_at) : '从未登录'}</td>
+      <td>
+        <div class="actions">
+          <button class="btn ghost sm" data-toggle="${u.id}" data-s="${u.status}">
+            ${u.status === 1 ? '禁用' : '启用'}</button>
+          <button class="btn ghost sm" data-reset="${u.id}">重置密码</button>
+          <button class="btn ghost sm" data-del="${u.id}" style="color:var(--danger)">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:160px"></div></div>`;
+    try {
+      const d = await Api.get('/api/users', { role: 'student', keyword: state.keyword, page: state.page, pageSize: state.pageSize });
+      document.getElementById('totalTip').textContent = `共 ${d.total} 名学生注册`;
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('👥', '没有找到用户', '换个关键词试试')}</div>`;
+        document.getElementById('pager').innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = `<div class="table-wrap"><table class="data">
+        <thead><tr><th>用户</th><th>学号</th><th>班级</th><th>手机号 / 邮箱</th><th>报名数</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+        <tbody>${d.rows.map(rowHtml).join('')}</tbody></table></div>`;
+      renderPager(document.getElementById('pager'), d, (p) => { state.page = p; load(); });
+      bind();
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  function bind() {
+    document.querySelectorAll('[data-toggle]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const enable = b.dataset.s !== '1';
+        const ok = await confirmBox(enable ? '确定启用该账号？' : '禁用后该学生将无法登录，确定禁用？',
+          { danger: !enable, okText: enable ? '确定启用' : '确定禁用' });
+        if (!ok) return;
+        try {
+          const r = await Api.patch(`/api/users?id=${b.dataset.toggle}&action=status`, { status: enable ? 1 : 0 });
+          toast(r.message); load();
+        } catch (e) { toast(e.message, 'error'); }
+      }));
+    document.querySelectorAll('[data-reset]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const ok = await confirmBox('重置后该学生密码将变为 123456，请通知其及时修改。确定重置？',
+          { danger: false, okText: '确定重置' });
+        if (!ok) return;
+        try {
+          const r = await Api.patch(`/api/users?id=${b.dataset.reset}&action=reset`, {});
+          toast(r.message); load();
+        } catch (e) { toast(e.message, 'error'); }
+      }));
+    document.querySelectorAll('[data-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const ok = await confirmBox('删除账号将同时删除其全部报名记录，且不可恢复。确定删除？', { okText: '确定删除' });
+        if (!ok) return;
+        try { await Api.del(`/api/users?id=${b.dataset.del}`); toast('账号已删除'); load(); }
+        catch (e) { toast(e.message, 'error'); }
+      }));
+  }
+
+  document.getElementById('kw').addEventListener('input', debounce((e) => {
+    state.keyword = e.target.value.trim(); state.page = 1; load();
+  }, 350));
+
+  (async () => {
+    const u = await Session.require('admin');
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    load();
+  })();
+</script>
+</body>
+</html>

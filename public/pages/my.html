@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的报名 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my" class="active">我的报名</a>
+      <a href="/my-results">我的成绩</a>
+      <a href="/notifications">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+      <a href="/about">关于系统</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="section-head">
+      <div>
+        <h1 style="font-size:23px">我的报名</h1>
+        <p class="dim" style="margin:4px 0 0">查看报名进度、审核意见，并管理已提交的报名</p>
+      </div>
+      <a class="btn" href="/">+ 报名新赛事</a>
+    </div>
+
+    <div class="stat-grid" id="myStats"></div>
+
+    <div class="card toolbar" style="margin-bottom:16px">
+      <div class="chips" id="statusChips">
+        <button class="chip on" data-s="">全部</button>
+        <button class="chip" data-s="pending">待审核</button>
+        <button class="chip" data-s="approved">已通过</button>
+        <button class="chip" data-s="rejected">已驳回</button>
+        <button class="chip" data-s="cancelled">已取消</button>
+      </div>
+      <div class="search-box" style="max-width:280px">
+        <span class="ico">🔍</span>
+        <input class="input" id="kw" placeholder="搜索赛事名称…">
+      </div>
+    </div>
+
+    <div id="listWrap"></div>
+    <div class="pager" id="pager"></div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const state = { status: '', keyword: '', page: 1 };
+  let me = null;
+
+  function rowHtml(r) {
+    const canCancel = ['pending', 'approved'].includes(r.status) && new Date(r.sign_end) > new Date();
+    return `
+      <tr>
+        <td>
+          <a href="/event?id=${r.event_id}" style="font-weight:600">${esc(r.cover_emoji)} ${esc(r.event_title)}</a>
+          <div class="dim">${esc(r.category_name || '')} · ${Fmt.date(r.event_time)}</div>
+        </td>
+        <td>${esc(r.location || r.event_location)}</td>
+        <td>${Fmt.date(r.created_at)}</td>
+        <td>${Status.badge(r.status)}
+          ${r.review_note ? `<div class="dim" style="margin-top:4px;max-width:220px">${esc(r.review_note)}</div>` : ''}
+        </td>
+        <td>
+          <div class="actions">
+            ${canCancel ? `<button class="btn ghost sm" data-cancel="${r.id}">撤销报名</button>` : ''}
+            ${['rejected', 'cancelled'].includes(r.status) && new Date(r.sign_end) > new Date()
+              ? `<a class="btn soft sm" href="/event?id=${r.event_id}">重新报名</a>` : ''}
+            <a class="btn ghost sm" href="/event?id=${r.event_id}">详情</a>
+          </div>
+        </td>
+      </tr>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:120px"></div></div>`;
+    try {
+      const d = await Api.get('/api/registrations', {
+        scope: 'my', status: state.status, keyword: state.keyword, page: state.page, pageSize: 8,
+      });
+      const s = d.stats || {};
+      document.getElementById('myStats').innerHTML = `
+        <div class="stat-card"><div class="lab">📋 报名总数</div><div class="val">${s.total || 0}</div><div class="sub">所有赛事</div></div>
+        <div class="stat-card"><div class="lab">⏳ 待审核</div><div class="val" style="color:var(--warn)">${s.pending || 0}</div><div class="sub">等待管理员处理</div></div>
+        <div class="stat-card"><div class="lab">✅ 已通过</div><div class="val" style="color:var(--success)">${s.approved || 0}</div><div class="sub">报名成功</div></div>
+        <div class="stat-card"><div class="lab">❌ 已驳回</div><div class="val" style="color:var(--danger)">${s.rejected || 0}</div><div class="sub">可修改后重新报名</div></div>`;
+
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('🗂', '还没有报名记录', '去赛事列表挑一场喜欢的比赛吧')}</div>`;
+        document.getElementById('pager').innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = `<div class="table-wrap"><table class="data">
+        <thead><tr><th>赛事</th><th>地点</th><th>报名时间</th><th>状态 / 审核意见</th><th>操作</th></tr></thead>
+        <tbody>${d.rows.map(rowHtml).join('')}</tbody></table></div>`;
+      renderPager(document.getElementById('pager'), d, (p) => { state.page = p; load(); });
+
+      wrap.querySelectorAll('[data-cancel]').forEach((b) =>
+        b.addEventListener('click', async () => {
+          const ok = await confirmBox('撤销后该报名将失效，需要重新提交并等待审核。确定撤销吗？', { okText: '确定撤销' });
+          if (!ok) return;
+          try {
+            await Api.patch(`/api/registrations?id=${b.dataset.cancel}&action=cancel`);
+            toast('已撤销报名');
+            load();
+          } catch (e) { toast(e.message, 'error'); }
+        }));
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  document.querySelectorAll('#statusChips .chip').forEach((c) =>
+    c.addEventListener('click', () => {
+      document.querySelectorAll('#statusChips .chip').forEach((x) => x.classList.remove('on'));
+      c.classList.add('on');
+      state.status = c.dataset.s;
+      state.page = 1;
+      load();
+    }));
+  document.getElementById('kw').addEventListener('input', debounce((e) => {
+    state.keyword = e.target.value.trim(); state.page = 1; load();
+  }, 350));
+
+  (async () => {
+    me = await Session.require();
+    if (!me) return;
+    Session.renderTop(document.getElementById('userArea'), me);
+    await load();
+  })();
+</script>
+</body>
+</html>

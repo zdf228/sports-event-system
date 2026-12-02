@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>我的成绩 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav">
+      <a href="/">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my">我的报名</a>
+      <a href="/my-results" class="active">我的成绩</a>
+      <a href="/notifications">通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="section-head">
+      <div>
+        <h1 style="font-size:23px">我的成绩</h1>
+        <p class="dim" style="margin:4px 0 0">查看你在各场赛事中的成绩、名次与奖项</p>
+      </div>
+      <a class="btn" href="/results">查看成绩公示 →</a>
+    </div>
+
+    <div class="stat-grid" id="myStats"></div>
+
+    <div id="listWrap" style="margin-top:16px"></div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  function awardChip(award) {
+    if (!award) return '';
+    const cls = { 冠军: 'award-gold', 亚军: 'award-silver', 季军: 'award-bronze' }[award] || 'award-silver';
+    const ico = { 冠军: '🥇', 亚军: '🥈', 季军: '🥉' }[award] || '🏅';
+    return `<span class="award-chip ${cls}">${ico} ${esc(award)}</span>`;
+  }
+
+  function cardHtml(r) {
+    const pct = r.total_players > 1 ? Math.round(((r.total_players - r.rank_no) / (r.total_players - 1)) * 100) : 100;
+    return `
+      <article class="result-card">
+        <div class="res-emoji">${esc(r.cover_emoji || '🏅')}</div>
+        <div class="res-main">
+          <div class="res-row">
+            <a href="/results?eventId=${r.event_id}" style="font-weight:650;font-size:14.5px">${esc(r.event_title)}</a>
+            ${awardChip(r.award)}
+          </div>
+          <div class="dim" style="margin:4px 0 10px">
+            ${esc(r.category_name || '')} · ${Fmt.date(r.event_time)} · ${esc(r.location || '')}
+          </div>
+          <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">
+            <span class="res-score">${esc(r.score_text || r.score)}</span>
+            <span class="res-rank">${Fmt.rank(r.rank_no)} <span class="dim">/ 共 ${r.total_players} 人</span></span>
+          </div>
+          <div class="progress" style="margin-top:10px;height:5px"><i style="width:${pct}%"></i></div>
+          <div class="progress-text"><span>击败了 ${pct}% 的参赛者</span><span>${Fmt.fromNow(r.updated_at)}更新</span></div>
+        </div>
+      </article>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:120px"></div></div>`;
+    try {
+      const d = await Api.get('/api/results', { action: 'my' });
+      const s = d.stats || {};
+      document.getElementById('myStats').innerHTML = `
+        <div class="stat-card"><div class="lab">参赛场次</div><div class="val">${s.total || 0}</div><div class="sub">已有成绩的赛事</div></div>
+        <div class="stat-card"><div class="lab">获得金牌</div><div class="val" style="color:#b8860b">${s.first || 0}</div><div class="sub">冠军次数</div></div>
+        <div class="stat-card"><div class="lab">进入前三</div><div class="val" style="color:var(--success)">${s.top3 || 0}</div><div class="sub">冠亚季军合计</div></div>
+        <div class="stat-card"><div class="lab">最好名次</div><div class="val">${s.best_rank ? '第 ' + s.best_rank + ' 名' : '—'}</div><div class="sub">历史最佳</div></div>`;
+
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('🏅', '还没有成绩记录', '赛事结束后由管理员录入成绩，届时会邮件通知你')}</div>`;
+        return;
+      }
+      wrap.innerHTML = `<div class="result-cards">${d.rows.map(cardHtml).join('')}</div>`;
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  (async () => {
+    const u = await Session.require();
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+    await load();
+  })();
+</script>
+</body>
+</html>

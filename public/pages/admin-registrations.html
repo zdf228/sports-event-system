@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>报名审核 · 赛事管理后台</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+  <link rel="stylesheet" href="/css/results.css">
+</head>
+<body>
+<div class="admin-shell">
+  <div class="sb-mask" id="sbMask"></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="/admin"><span class="brand-logo">🏆</span><span>赛事管理后台</span></a>
+    <nav>
+      <a href="/admin"><span class="i">📊</span>数据看板</a>
+      <a href="/admin/events"><span class="i">📅</span>赛事管理</a>
+      <a href="/admin/registrations" class="active"><span class="i">📝</span>报名审核</a>
+      <a href="/admin/results"><span class="i">🏅</span>成绩管理</a>
+      <a href="/admin/users"><span class="i">👥</span>用户管理</a>
+      <a href="/admin/notifications"><span class="i">✉️</span>通知与邮件</a>
+      <a href="/" target="_blank"><span class="i">🌐</span>前台首页</a>
+    </nav>
+    <div class="foot">v1.1.0 · Serverless</div>
+  </aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <button class="icon-btn menu-btn" id="menuBtn">☰</button>
+      <h1>报名审核</h1>
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </header>
+
+    <main class="admin-page">
+      <div class="card toolbar" style="margin-bottom:16px">
+        <div class="search-box">
+          <span class="ico">🔍</span>
+          <input class="input" id="kw" placeholder="搜索姓名 / 学号 / 赛事名称…">
+        </div>
+        <select class="select" id="eventFilter" style="max-width:200px"><option value="">全部赛事</option></select>
+        <div class="chips" id="statusChips">
+          <button class="chip on" data-s="">全部</button>
+          <button class="chip" data-s="pending">待审核</button>
+          <button class="chip" data-s="approved">已通过</button>
+          <button class="chip" data-s="rejected">已驳回</button>
+          <button class="chip" data-s="cancelled">已取消</button>
+        </div>
+      </div>
+
+      <!-- 批量操作条 -->
+      <div class="card card-pad" id="batchBar" style="display:none;margin-bottom:14px;padding:12px 16px">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span>已选择 <b id="selCount">0</b> 条报名</span>
+          <div style="flex:1"></div>
+          <button class="btn success sm" id="batchApprove">批量通过</button>
+          <button class="btn ghost sm" id="batchReject">批量驳回</button>
+          <button class="btn ghost sm" id="batchClear">取消选择</button>
+        </div>
+      </div>
+
+      <div id="listWrap"></div>
+      <div class="pager" id="pager"></div>
+    </main>
+  </div>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const state = { keyword: '', status: '', eventId: '', page: 1, pageSize: 10 };
+  const selected = new Set();
+
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sbMask');
+  document.getElementById('menuBtn').addEventListener('click', () => { sb.classList.add('open'); mask.classList.add('show'); });
+  mask.addEventListener('click', () => { sb.classList.remove('open'); mask.classList.remove('show'); });
+
+  function syncBatchBar() {
+    const bar = document.getElementById('batchBar');
+    bar.style.display = selected.size ? 'block' : 'none';
+    document.getElementById('selCount').textContent = selected.size;
+  }
+
+  function rowHtml(r) {
+    const selectable = r.status === 'pending';
+    return `<tr>
+      <td><input type="checkbox" data-sel="${r.id}" ${selected.has(r.id) ? 'checked' : ''}
+            ${selectable ? '' : 'disabled'} style="width:16px;height:16px"></td>
+      <td>
+        <b>${esc(r.real_name)}</b>
+        <div class="dim">${esc(r.student_no)} · ${esc(r.class_name || '')}</div>
+      </td>
+      <td>
+        <a href="/event?id=${r.event_id}" target="_blank">${esc(r.cover_emoji || '')} ${esc(r.event_title)}</a>
+        <div class="dim">${esc(r.category_name || '')} · ${Fmt.date(r.event_time)}</div>
+      </td>
+      <td>${esc(r.phone || '—')}</td>
+      <td>${Fmt.date(r.created_at)}</td>
+      <td>${Status.badge(r.status)}
+        ${r.review_note ? `<div class="dim" style="margin-top:4px;max-width:200px">${esc(r.review_note)}</div>` : ''}</td>
+      <td>
+        <div class="actions">
+          ${r.status === 'pending' ? `
+            <button class="btn success sm" data-ok="${r.id}">通过</button>
+            <button class="btn ghost sm" data-no="${r.id}">驳回</button>` : ''}
+          <button class="btn ghost sm" data-del="${r.id}" style="color:var(--danger)">删除</button>
+        </div>
+      </td>
+    </tr>`;
+  }
+
+  async function load() {
+    const wrap = document.getElementById('listWrap');
+    wrap.innerHTML = `<div class="card card-pad"><div class="skeleton" style="height:160px"></div></div>`;
+    try {
+      const d = await Api.get('/api/registrations', {
+        keyword: state.keyword, status: state.status, eventId: state.eventId,
+        page: state.page, pageSize: state.pageSize,
+      });
+      if (!d.rows.length) {
+        wrap.innerHTML = `<div class="card">${emptyState('📝', '没有符合条件的报名记录', '换个筛选条件试试')}</div>`;
+        document.getElementById('pager').innerHTML = '';
+        selected.clear(); syncBatchBar();
+        return;
+      }
+      wrap.innerHTML = `<div class="table-wrap"><table class="data">
+        <thead><tr><th style="width:36px"></th><th>参赛者</th><th>赛事</th><th>手机号</th><th>提交时间</th><th>状态 / 意见</th><th>操作</th></tr></thead>
+        <tbody>${d.rows.map(rowHtml).join('')}</tbody></table></div>`;
+      renderPager(document.getElementById('pager'), d, (p) => { state.page = p; load(); });
+      bindRow(d.rows);
+    } catch (e) {
+      wrap.innerHTML = `<div class="card">${emptyState('⚠️', '加载失败', e.message)}</div>`;
+    }
+  }
+
+  async function review(ids, status, note) {
+    if (ids.length === 1) {
+      await Api.patch(`/api/registrations?id=${ids[0]}&action=review`, { status, note });
+      return status === 'approved' ? '已通过审核' : '已驳回';
+    }
+    const r = await Api.post('/api/registrations?action=batch', { ids, status, note });
+    return r.message;
+  }
+
+  function bindRow(rows) {
+    document.querySelectorAll('[data-sel]').forEach((cb) =>
+      cb.addEventListener('change', () => {
+        const id = Number(cb.dataset.sel);
+        cb.checked ? selected.add(id) : selected.delete(id);
+        syncBatchBar();
+      }));
+    document.querySelectorAll('[data-ok]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { toast(await review([Number(b.dataset.ok)], 'approved', '符合参赛条件，同意报名')); load(); }
+        catch (e) { toast(e.message, 'error'); b.disabled = false; }
+      }));
+    document.querySelectorAll('[data-no]').forEach((b) =>
+      b.addEventListener('click', () => {
+        modal({
+          title: '驳回报名',
+          body: `<div class="field"><label>驳回原因<span class="req">*</span></label>
+            <textarea class="textarea" id="rejectNote" placeholder="如：信息与学籍不符 / 重复报名，将展示给报名学生"></textarea></div>`,
+          okText: '确认驳回', danger: true,
+          async onOk(m) {
+            const note = m.querySelector('#rejectNote').value.trim();
+            if (!note) { toast('请填写驳回原因', 'error'); return false; }
+            toast(await review([Number(b.dataset.no)], 'rejected', note));
+            load();
+          },
+        });
+      }));
+    document.querySelectorAll('[data-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const ok = await confirmBox('删除该报名记录后不可恢复，确定删除？', { okText: '确定删除' });
+        if (!ok) return;
+        try { await Api.del(`/api/registrations?id=${b.dataset.del}`); toast('已删除'); load(); }
+        catch (e) { toast(e.message, 'error'); }
+      }));
+  }
+
+  /* 批量操作 */
+  document.getElementById('batchApprove').addEventListener('click', async () => {
+    const ok = await confirmBox(`确定通过选中的 ${selected.size} 条报名？若某赛事名额已满将自动跳过。`, { danger: false, okText: '批量通过' });
+    if (!ok) return;
+    try {
+      const msg = await review([...selected], 'approved', '批量审核通过');
+      toast(msg); selected.clear(); syncBatchBar(); load();
+    } catch (e) { toast(e.message, 'error'); }
+  });
+  document.getElementById('batchReject').addEventListener('click', () => {
+    modal({
+      title: '批量驳回',
+      body: `<p class="muted" style="margin-top:0">共 ${selected.size} 条报名将被驳回。</p>
+        <div class="field"><label>驳回原因<span class="req">*</span></label>
+          <textarea class="textarea" id="rejectNote" placeholder="统一驳回原因"></textarea></div>`,
+      okText: '确认驳回', danger: true,
+      async onOk(m) {
+        const note = m.querySelector('#rejectNote').value.trim();
+        if (!note) { toast('请填写驳回原因', 'error'); return false; }
+        toast(await review([...selected], 'rejected', note));
+        selected.clear(); syncBatchBar(); load();
+      },
+    });
+  });
+  document.getElementById('batchClear').addEventListener('click', () => { selected.clear(); syncBatchBar(); load(); });
+
+  /* 筛选 */
+  document.getElementById('kw').addEventListener('input', debounce((e) => {
+    state.keyword = e.target.value.trim(); state.page = 1; load();
+  }, 350));
+  document.getElementById('eventFilter').addEventListener('change', (e) => {
+    state.eventId = e.target.value; state.page = 1; load();
+  });
+  document.querySelectorAll('#statusChips .chip').forEach((c) =>
+    c.addEventListener('click', () => {
+      document.querySelectorAll('#statusChips .chip').forEach((x) => x.classList.remove('on'));
+      c.classList.add('on');
+      state.status = c.dataset.s; state.page = 1; load();
+    }));
+
+  (async () => {
+    const u = await Session.require('admin');
+    if (!u) return;
+    Session.renderTop(document.getElementById('userArea'), u);
+
+    // 支持从赛事管理页带 eventId 进入
+    const qs = new URLSearchParams(location.search);
+    if (qs.get('status')) {
+      state.status = qs.get('status');
+      document.querySelectorAll('#statusChips .chip').forEach((c) =>
+        c.classList.toggle('on', c.dataset.s === state.status));
+    }
+    if (qs.get('eventId')) state.eventId = qs.get('eventId');
+
+    try {
+      const d = await Api.get('/api/events', { pageSize: 50 });
+      document.getElementById('eventFilter').innerHTML =
+        '<option value="">全部赛事</option>' +
+        d.rows.map((e) => `<option value="${e.id}" ${String(state.eventId) === String(e.id) ? 'selected' : ''}>
+          ${esc(e.title)}</option>`).join('');
+    } catch { /* ignore */ }
+    load();
+  })();
+</script>
+</body>
+</html>

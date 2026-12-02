@@ -1,0 +1,44 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": null,
+  "installCommand": "npm install",
+  "functions": {
+    "api/**/*.js": {
+      "maxDuration": 15,
+      "memory": 1024
+    }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/pages/index.html" },
+    { "source": "/login", "destination": "/pages/login.html" },
+    { "source": "/register", "destination": "/pages/register.html" },
+    { "source": "/events", "destination": "/pages/index.html" },
+    { "source": "/event", "destination": "/pages/event.html" },
+    { "source": "/my", "destination": "/pages/my.html" },
+    { "source": "/my-results", "destination": "/pages/my-results.html" },
+    { "source": "/results", "destination": "/pages/results.html" },
+    { "source": "/notifications", "destination": "/pages/notifications.html" },
+    { "source": "/profile", "destination": "/pages/profile.html" },
+    { "source": "/about", "destination": "/pages/about.html" },
+    { "source": "/admin", "destination": "/pages/admin.html" },
+    { "source": "/admin/events", "destination": "/pages/admin-events.html" },
+    { "source": "/admin/registrations", "destination": "/pages/admin-registrations.html" },
+    { "source": "/admin/results", "destination": "/pages/admin-results.html" },
+    { "source": "/admin/users", "destination": "/pages/admin-users.html" },
+    { "source": "/admin/notifications", "destination": "/pages/admin-notifications.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    },
+    {
+      "source": "/css/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+    }
+  ]
+}

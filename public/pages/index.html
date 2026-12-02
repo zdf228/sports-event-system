@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>赛事列表 · 校园赛事报名管理系统</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/pages.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="brand" href="/"><span class="brand-logo">🏆</span><span>校园赛事报名</span></a>
+    <nav class="topnav" id="topnav">
+      <a href="/" class="active">赛事列表</a>
+      <a href="/results">成绩公示</a>
+      <a href="/my" data-login-only>我的报名</a>
+      <a href="/my-results" data-login-only>我的成绩</a>
+      <a href="/notifications" data-login-only>通知 <span class="noti-badge" data-noti-badge style="display:none"></span></a>
+      <a href="/about">关于系统</a>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" data-theme-btn title="切换主题">🌙</button>
+      <div id="userArea"></div>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- 顶部横幅 -->
+    <section class="hero">
+      <h1>2026 校园体育赛事中心</h1>
+      <p>在线报名、实时审核、名额可见。选择你热爱的赛事，为青春留下一次全力以赴。</p>
+      <div class="hero-stats" id="heroStats">
+        <div><strong>—</strong><span>开放报名赛事</span></div>
+        <div><strong>—</strong><span>累计报名人次</span></div>
+        <div><strong>—</strong><span>注册运动员</span></div>
+      </div>
+    </section>
+
+    <!-- 筛选与搜索 -->
+    <section class="card toolbar">
+      <div class="search-box">
+        <span class="ico">🔍</span>
+        <input class="input" id="kw" placeholder="搜索赛事名称、地点或介绍…" autocomplete="off">
+      </div>
+      <div class="chips" id="catChips">
+        <button class="chip on" data-cat="">全部</button>
+      </div>
+      <label class="dim" style="display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer">
+        <input type="checkbox" id="onlyOpen" checked style="width:16px;height:16px"> 只看报名中
+      </label>
+    </section>
+
+    <!-- 赛事卡片网格 -->
+    <div class="event-grid" id="eventGrid"></div>
+    <div class="pager" id="pager"></div>
+  </main>
+</div>
+
+<script src="/js/app.js"></script>
+<script>
+  const state = { keyword: '', categoryId: '', onlyOpen: true, page: 1, pageSize: 9 };
+  const grid = document.getElementById('eventGrid');
+  const pager = document.getElementById('pager');
+
+  async function initUser() {
+    const user = await Session.get();
+    Session.renderTop(document.getElementById('userArea'), user);
+    document.querySelectorAll('[data-login-only]').forEach((a) => {
+      if (!user) a.style.display = 'none';
+    });
+  }
+
+  /**
+   * 分类筛选：渲染成「图标 + 分类名 + 数量」三段的胶囊按钮。
+   *
+   * 数量会随「只看报名中」与搜索关键词实时变化：
+   * 每次筛选条件改变都重新请求一次接口，保证按钮上的数字
+   * 与下方列表的实际条数始终一致。
+   */
+  async function loadCategories() {
+    try {
+      const { rows } = await Api.get('/api/events', {
+        action: 'categories',
+        keyword: state.keyword,
+        onlyOpen: state.onlyOpen ? '1' : '',
+      });
+      const total = rows.reduce((a, c) => a + Number(c.event_cnt || 0), 0);
+
+      // 保留用户当前选中的分类
+      const activeId = state.categoryId;
+
+      document.getElementById('catChips').innerHTML =
+        `<button class="chip ${activeId ? '' : 'on'}" data-cat="" title="显示全部赛事">
+           <span class="chip-label">全部</span>
+           <span class="chip-count">${total}</span>
+         </button>` +
+        rows.map((c) =>
+          `<button class="chip ${String(activeId) === String(c.id) ? 'on' : ''}"
+                   data-cat="${c.id}" title="只看${esc(c.name)}类赛事">
+             <span class="chip-icon">${c.icon || '🏅'}</span>
+             <span class="chip-label">${esc(c.name)}</span>
+             <span class="chip-count">${c.event_cnt}</span>
+           </button>`).join('');
+      bindChips();
+    } catch { /* ignore */ }
+  }
+
+  function bindChips() {
+    document.querySelectorAll('#catChips .chip').forEach((c) =>
+      c.addEventListener('click', () => {
+        document.querySelectorAll('#catChips .chip').forEach((x) => x.classList.remove('on'));
+        c.classList.add('on');
+        state.categoryId = c.dataset.cat;
+        state.page = 1;
+        loadEvents();
+        // 切换分类后重新统计：该分类下没有结果时，其余分类的数字也应更新
+        loadCategories();
+      }));
+  }
+
+  async function loadPublicStats() {
+    try {
+      const d = await Api.get('/api/stats', { action: 'public' });
+      const o = d.overview || {};
+      document.getElementById('heroStats').innerHTML = `
+        <div><strong>${o.open_events ?? 0}</strong><span>开放报名赛事</span></div>
+        <div><strong>${o.total_regs ?? 0}</strong><span>累计报名人次</span></div>
+        <div><strong>${o.total_users ?? 0}</strong><span>注册运动员</span></div>`;
+    } catch { /* ignore */ }
+  }
+
+  function cardHtml(e) {
+    const remain = Fmt.remain(e.sign_end);
+    const pct = Math.min(100, Math.round((e.approved_count / Math.max(1, e.quota)) * 100));
+    const hot = pct >= 80;
+    const badge = e.is_full ? '<span class="badge full">名额已满</span>'
+      : remain.expired ? '<span class="badge closed">报名截止</span>'
+      : e.status === 'draft' ? '<span class="badge draft">草稿</span>'
+      : e.status === 'closed' ? '<span class="badge closed">已结束</span>'
+      : '<span class="badge published">报名中</span>';
+    return `
+      <article class="event-card">
+        <span class="corner-badge">${badge}</span>
+        <div class="event-cover">${esc(e.cover_emoji || '🏅')}</div>
+        <div class="event-body">
+          <a class="event-title" href="/event?id=${e.id}">${esc(e.title)}</a>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="badge info">${esc(e.category_name || '未分类')}</span>
+            <span class="badge">${esc(e.level || '校级')}</span>
+          </div>
+          <div class="event-meta">
+            <span>📍 ${esc(e.location || '待定')}</span>
+            <span>🗓 ${Fmt.date(e.event_time)}</span>
+            <span>⏰ 报名截止 ${Fmt.date(e.sign_end)} · ${remain.text}</span>
+          </div>
+          <div>
+            <div class="progress ${hot ? 'hot' : ''}"><i style="width:${pct}%"></i></div>
+            <div class="progress-text"><span>已报名 ${e.approved_count} / ${e.quota}</span><span>${pct}%</span></div>
+          </div>
+          <div class="event-foot">
+            <span class="dim">${Fmt.money(e.fee)}</span>
+            <a class="btn sm" href="/event?id=${e.id}">查看详情</a>
+          </div>
+        </div>
+      </article>`;
+  }
+
+  async function loadEvents() {
+    grid.innerHTML = skeletonCards(6);
+    try {
+      const d = await Api.get('/api/events', {
+        keyword: state.keyword,
+        categoryId: state.categoryId,
+        onlyOpen: state.onlyOpen ? '1' : '',
+        page: state.page,
+        pageSize: state.pageSize,
+      });
+      if (!d.rows.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1">${
+          emptyState('🔍', '没有找到符合条件的赛事', '换个关键词或筛选条件试试')}</div>`;
+        pager.innerHTML = '';
+        return;
+      }
+      grid.innerHTML = d.rows.map(cardHtml).join('');
+      renderPager(pager, d, (p) => { state.page = p; loadEvents(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    } catch (e) {
+      grid.innerHTML = `<div style="grid-column:1/-1">${emptyState('⚠️', '赛事加载失败', e.message)}</div>`;
+    }
+  }
+
+  document.getElementById('kw').addEventListener('input', debounce((e) => {
+    state.keyword = e.target.value.trim();
+    state.page = 1;
+    loadEvents();
+    loadCategories();   // 分类数量随关键词变化
+  }, 350));
+  document.getElementById('onlyOpen').addEventListener('change', (e) => {
+    state.onlyOpen = e.target.checked;
+    state.page = 1;
+    loadEvents();
+    loadCategories();   // 分类数量随「只看报名中」变化
+  });
+
+  (async () => {
+    await initUser();
+    await loadCategories();
+    await loadPublicStats();
+    await loadEvents();
+  })();
+</script>
+</body>
+</html>

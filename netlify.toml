@@ -1,0 +1,125 @@
+[build]
+  publish = "public"
+  command = ""
+
+# ---------------------------------------------------------------
+# Netlify Functions v2：使用 ESM 语法（export default (req, ctx) => Response）
+# 目录里的 api.mjs 是我们的统一入口，负责把 /api/* 转发给现有控制器。
+# ---------------------------------------------------------------
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[functions."api"]
+  # 与现有 Vercel 实现保持一致，单次执行上限 15 秒
+  included_files = ["api/**", "lib/**"]
+
+# ---------------------------------------------------------------
+# 路由：静态页面 + API
+# ---------------------------------------------------------------
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# 前台页面
+[[redirects]]
+  from = "/"
+  to = "/pages/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/login"
+  to = "/pages/login.html"
+  status = 200
+
+[[redirects]]
+  from = "/register"
+  to = "/pages/register.html"
+  status = 200
+
+[[redirects]]
+  from = "/events"
+  to = "/pages/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/event"
+  to = "/pages/event.html"
+  status = 200
+
+[[redirects]]
+  from = "/my"
+  to = "/pages/my.html"
+  status = 200
+
+[[redirects]]
+  from = "/my-results"
+  to = "/pages/my-results.html"
+  status = 200
+
+[[redirects]]
+  from = "/results"
+  to = "/pages/results.html"
+  status = 200
+
+[[redirects]]
+  from = "/notifications"
+  to = "/pages/notifications.html"
+  status = 200
+
+[[redirects]]
+  from = "/profile"
+  to = "/pages/profile.html"
+  status = 200
+
+[[redirects]]
+  from = "/about"
+  to = "/pages/about.html"
+  status = 200
+
+# 管理后台
+[[redirects]]
+  from = "/admin"
+  to = "/pages/admin.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/events"
+  to = "/pages/admin-events.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/registrations"
+  to = "/pages/admin-registrations.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/results"
+  to = "/pages/admin-results.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/users"
+  to = "/pages/admin-users.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/notifications"
+  to = "/pages/admin-notifications.html"
+  status = 200
+
+# ---------------------------------------------------------------
+# 响应头
+# ---------------------------------------------------------------
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/css/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

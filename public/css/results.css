@@ -1,0 +1,159 @@
+/* =====================================================================
+   results.css —— 成绩公示、奖牌榜、成绩录入相关样式
+   ===================================================================== */
+
+/* ------------------------- 成绩公示页 ------------------------- */
+.results-hero { background: linear-gradient(120deg, #7c3aed 0%, #2563eb 55%, #0ea5e9 100%); }
+
+.noti-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 18px; height: 18px; padding: 0 5px; margin-left: 4px;
+  border-radius: 9px; background: var(--danger); color: #fff;
+  font-size: 11px; font-weight: 700; line-height: 1;
+}
+
+/* 领奖台 */
+.podium {
+  display: flex; align-items: flex-end; justify-content: center; gap: 10px;
+  margin: 20px 0 6px; padding: 10px 0;
+}
+.podium-item {
+  flex: 1; max-width: 150px; text-align: center; border-radius: 14px 14px 0 0;
+  padding: 14px 8px 12px; background: var(--surface-2); border: 1px solid var(--border);
+  border-bottom: none; position: relative;
+}
+.podium-item.p1 { background: linear-gradient(180deg, #fff8e1, var(--surface-2)); border-color: #f5c542; padding-top: 22px; }
+.podium-item.p2 { background: linear-gradient(180deg, #f2f5fa, var(--surface-2)); border-color: #b8c4d6; }
+.podium-item.p3 { background: linear-gradient(180deg, #fdf1e6, var(--surface-2)); border-color: #d99a5b; }
+html[data-theme="dark"] .podium-item.p1 { background: linear-gradient(180deg, #3a2f10, var(--surface-2)); }
+html[data-theme="dark"] .podium-item.p2 { background: linear-gradient(180deg, #232b38, var(--surface-2)); }
+html[data-theme="dark"] .podium-item.p3 { background: linear-gradient(180deg, #3a2717, var(--surface-2)); }
+.podium-avatar {
+  width: 44px; height: 44px; margin: 0 auto 8px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 18px; font-weight: 700;
+  background: linear-gradient(135deg, var(--brand), #7c5cf6); color: #fff;
+}
+.podium-name { font-size: 13.5px; font-weight: 650; }
+.podium-score { font-size: 15px; font-weight: 750; color: var(--brand); margin-top: 2px; }
+.podium-rank { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
+
+.rank-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.medal-summary { display: flex; gap: 10px; font-size: 13px; color: var(--text-2); }
+
+.rank-no {
+  display: inline-grid; place-items: center; min-width: 26px; height: 26px;
+  border-radius: 8px; background: var(--surface-2); color: var(--text-2);
+  font-weight: 700; font-size: 13px;
+}
+.rank-no.top { background: var(--brand-soft); color: var(--brand); }
+
+/* 奖牌榜 */
+.medal-list { display: flex; flex-direction: column; gap: 2px; }
+.medal-row {
+  display: flex; align-items: center; gap: 12px; padding: 11px 4px;
+  border-bottom: 1px dashed var(--border);
+}
+.medal-row:last-child { border-bottom: none; }
+.medal-idx {
+  width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center;
+  font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--text-3);
+  flex-shrink: 0;
+}
+.medal-idx.top { background: var(--brand-soft); color: var(--brand); }
+.medal-info { flex: 1; min-width: 0; }
+.medal-info b { font-size: 13.5px; }
+.medal-info .dim { display: block; font-size: 11.5px; }
+.medal-counts { display: flex; gap: 8px; font-size: 12.5px; white-space: nowrap; }
+
+/* ------------------------- 我的成绩 ------------------------- */
+.result-cards { display: grid; grid-template-columns: 1fr; gap: 14px; }
+.result-card {
+  display: flex; gap: 14px; padding: 16px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border);
+}
+.result-card .res-emoji {
+  width: 52px; height: 52px; border-radius: 14px; background: var(--brand-soft);
+  display: grid; place-items: center; font-size: 26px; flex-shrink: 0;
+}
+.result-card .res-main { flex: 1; min-width: 0; }
+.result-card .res-row { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.result-card .res-score { font-size: 20px; font-weight: 750; color: var(--brand); font-variant-numeric: tabular-nums; }
+.result-card .res-rank { font-size: 13px; font-weight: 650; }
+.award-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 650;
+}
+.award-gold { background: #fff6d8; color: #b8860b; }
+.award-silver { background: #eff3f9; color: #64748b; }
+.award-bronze { background: #fbeee2; color: #b45309; }
+html[data-theme="dark"] .award-gold { background: #3a2f10; color: #fbbf24; }
+html[data-theme="dark"] .award-silver { background: #232b38; color: #cbd5e1; }
+html[data-theme="dark"] .award-bronze { background: #3a2717; color: #fdba74; }
+
+/* ------------------------- 成绩录入（后台） ------------------------- */
+.score-input { display: flex; gap: 6px; }
+.score-input .input { padding: 6px 10px; font-size: 13px; }
+.score-input .input.num { width: 96px; }
+
+/* 名次徽标 */
+.medal-tag { font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.medal-tag.g1 { color: #b8860b; }
+.medal-tag.g2 { color: #64748b; }
+.medal-tag.g3 { color: #b45309; }
+
+/* 参赛者录入行 */
+.entry-row td { vertical-align: middle; }
+
+@media (min-width: 640px) {
+  .result-cards { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ------------------------- 通知中心 ------------------------- */
+.noti-list { display: flex; flex-direction: column; }
+.noti-item {
+  display: flex; gap: 14px; padding: 16px 20px;
+  border-bottom: 1px solid var(--border); transition: background .16s;
+}
+.noti-item:last-child { border-bottom: none; }
+.noti-item:hover { background: var(--surface-2); }
+.noti-item.unread { background: color-mix(in srgb, var(--brand-soft) 45%, transparent); }
+.noti-ico {
+  width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center;
+  font-size: 17px; flex-shrink: 0; background: var(--surface-2);
+}
+.noti-ico.review { background: var(--success-soft); }
+.noti-ico.result { background: var(--brand-soft); }
+.noti-main { flex: 1; min-width: 0; }
+.noti-title { font-size: 14px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.noti-title .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--danger); display: inline-block;
+}
+.noti-content { font-size: 13px; color: var(--text-2); margin: 6px 0 8px; line-height: 1.65; }
+.noti-meta { display: flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--text-3); flex-wrap: wrap; }
+.noti-meta a { font-weight: 600; }
+.mail-state { padding: 1px 8px; border-radius: 999px; background: var(--surface-2); }
+
+/* 邮件发送状态 */
+.mail-status {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px;
+  border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap;
+}
+.mail-status.sent { background: var(--success-soft); color: var(--success); }
+.mail-status.queued { background: var(--warn-soft); color: var(--warn); }
+.mail-status.failed { background: var(--danger-soft); color: var(--danger); }
+.mail-status.skipped { background: var(--surface-2); color: var(--text-3); }
+
+/* 成绩录入弹窗 */
+.entry-list { max-height: 52vh; overflow-y: auto; margin: -4px -6px; padding: 4px 6px; }
+.entry-row {
+  display: grid; grid-template-columns: 1fr 120px 120px 70px; gap: 10px;
+  align-items: center; padding: 10px 6px; border-bottom: 1px dashed var(--border);
+  font-size: 13px;
+}
+.entry-row.head { color: var(--text-3); font-size: 12px; border-bottom: 1px solid var(--border); }
+.entry-row .name b { font-weight: 650; }
+.entry-row .name .dim { display: block; font-size: 11.5px; }
+@media (max-width: 560px) {
+  .entry-row { grid-template-columns: 1fr 96px; }
+  .entry-row .rank-col, .entry-row .op-col { display: none; }
+}
