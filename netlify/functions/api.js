@@ -175,6 +175,30 @@ export default async (request, context) => {
     }), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   }
 
+  // 环境自检：不加载任何业务模块，直接返回运行时信息
+  if (splat === 'env') {
+    const ok = (n) => { try { return Boolean(n); } catch { return false; } };
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        node: process.version,
+        platform: 'netlify',
+        env: {
+          DATABASE_URL: ok(process.env.DATABASE_URL),
+          NETLIFY_DATABASE_URL: ok(process.env.NETLIFY_DATABASE_URL),
+          POSTGRES_URL: ok(process.env.POSTGRES_URL),
+          JWT_SECRET: ok(process.env.JWT_SECRET),
+        },
+        // 只显示连接串的协议头与主机，不泄露密码
+        dbHost: (() => {
+          const c = process.env.DATABASE_URL || process.env.NETLIFY_DATABASE_URL || process.env.POSTGRES_URL;
+          if (!c) return null;
+          try { return new URL(c).host; } catch { return 'parse-error'; }
+        })(),
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
+
   // 健康检查：便于部署后快速验证
   if (splat === '' || splat === 'health') {
     return new Response(JSON.stringify({
@@ -231,11 +255,25 @@ export default async (request, context) => {
     return new Response(out.body || '', { status: out.status || 200, headers: respHeaders });
   } catch (err) {
     console.error('[netlify-api] 未捕获异常:', err);
-    return new Response(JSON.stringify({
-      success: false,
-      code: 'SERVER_ERROR',
-      message: '服务器内部错误，请稍后重试',
-    }), { status: 500, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+    // 携带 ?trace=1 时返回完整错误信息，用于线上排障
+    const wantTrace = new URL(request.url).searchParams.get('trace') === '1';
+    const body = wantTrace
+      ? {
+          success: false,
+          code: 'SERVER_ERROR',
+          message: err.message,
+          stack: (err.stack || '').split('\n').slice(0, 12),
+          name: err.name,
+        }
+      : {
+          success: false,
+          code: 'SERVER_ERROR',
+          message: '服务器内部错误，请稍后重试',
+        };
+    return new Response(JSON.stringify(body), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
   }
 };
 
