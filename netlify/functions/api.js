@@ -116,21 +116,76 @@ function createReqBridge(request, splat) {
 
 export default async (request, context) => {
   const url = new URL(request.url);
+  const rawPath = url.pathname;
 
-  // splat 后缀：Netlify 通过 query 参数转发，取不到时回退解析路径
-  let splat = url.searchParams.get('splat');
-  if (splat === null) {
-    // /.netlify/functions/api/events → events
-    const m = url.pathname.match(/\/\.netlify\/functions\/api\/?(.*)$/);
-    splat = m ? m[1] : '';
+  /**
+   * 解析控制器名（splat）。
+   *
+   * 关键：Netlify 通过 redirects 把 /api/events 重写为
+   *   /.netlify/functions/api/events
+   * 但实际进入函数时 path 可能有几种形态，因此这里做多级兜底：
+   *   1) 查询参数 splat（部分版本会传）
+   *   2) 路径中 /.netlify/functions/api/ 之后的部分
+   *   3) 路径中 /api/ 之后的部分
+   *   4) 直接取最后一段
+   * 任一命中即可，避免全部落到 health 分支（曾导致所有接口都返回 platform 字段）。
+   */
+  let splat = '';
+
+  const fromQuery = url.searchParams.get('splat');
+  if (fromQuery) {
+    splat = fromQuery;
+  } else {
+    const patterns = [
+      /\/\.netlify\/functions\/api\/?(.*)$/,
+      /\/api\/?(.*)$/,
+    ];
+    for (const re of patterns) {
+      const m = rawPath.match(re);
+      if (m && m[1] !== undefined && m[1] !== '') {
+        splat = m[1];
+        break;
+      }
+    }
+    // 仍未取到：取路径最后一段（排除函数名本身）
+    if (!splat) {
+      const segs = rawPath.split('/').filter(Boolean);
+      const last = segs[segs.length - 1];
+      if (last && last !== 'api') splat = last;
+    }
   }
-  splat = (splat || '').replace(/^\/+/, '');
+
+  // 去掉可能的扩展名与查询残留（如 "setup.js"、"events/"）
+  splat = String(splat)
+    .split('?')[0]
+    .split('&')[0]
+    .replace(/\.(js|mjs|json)$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+
+  // 调试信息：只在带 ?debug=1 时返回，便于线上排查
+  if (url.searchParams.get('debug') === '1') {
+    return new Response(JSON.stringify({
+      success: true,
+      data: {
+        rawPath,
+        search: url.search,
+        splat,
+        allowed: [...ALLOWED],
+      },
+    }), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+  }
 
   // 健康检查：便于部署后快速验证
   if (splat === '' || splat === 'health') {
     return new Response(JSON.stringify({
       success: true,
-      data: { platform: 'netlify', functionVersion: 2, time: new Date().toISOString() },
+      data: {
+        platform: 'netlify',
+        functionVersion: 2,
+        rawPath,
+        time: new Date().toISOString(),
+        tip: '若要检查某个接口，请访问 /api/setup?action=status 或 /api/events',
+      },
     }), { status: 200, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
   }
 
