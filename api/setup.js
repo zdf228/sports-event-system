@@ -7,30 +7,19 @@
  * 部署到 Vercel 后第一次打开网站会自动调用 init，因此无需任何手工操作
  * 即可看到完整数据；这也是满足「数据库内容需要初始化」要求的关键实现。
  */
-import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import path from 'node:path';
 import { getQuery, withHandler, bad } from '../lib/http.js';
 import { query, isSchemaReady, healthCheck, applySchema } from '../lib/db.js';
 import { seedDatabase } from '../lib/seed.js';
 import { requireAdmin, getCurrentUser } from '../lib/auth.js';
-// 把建表脚本作为字符串内联进来：Serverless 打包（esbuild）不会带上 .sql 文件，
-// 用 import 让构建器把它作为模块依赖处理，保证线上也能拿到完整 DDL。
+// 建表脚本以字符串形式内联：
+// Serverless 打包器（esbuild）不会包含 .sql 文件，也不会保留 __dirname 等
+// CommonJS 全局变量；因此统一使用 lib/schema.sql.js 导出的字符串，
+// 既能在本地运行，也能在打包后的函数里工作。
+// 修改表结构后请运行 npm run gen:schema 重新生成该模块。
 import SCHEMA_SQL from '../lib/schema.sql.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SCHEMA_PATH = path.join(__dirname, '..', 'lib', 'schema.sql');
-
-/**
- * 读取建表脚本。
- * 优先用内联的 SCHEMA_SQL（Serverless 打包后仍可用）；
- * 本地开发时如果存在实体文件，则以文件内容为准（方便边改边测）。
- */
+/** 读取建表脚本（统一走内联字符串，避免依赖文件系统路径） */
 async function readSchema() {
-  try {
-    const fromFile = await readFile(SCHEMA_PATH, 'utf8');
-    if (fromFile && fromFile.trim()) return fromFile;
-  } catch { /* 打包环境下文件不存在，走内联字符串 */ }
   return SCHEMA_SQL;
 }
 

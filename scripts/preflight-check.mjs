@@ -187,6 +187,50 @@ if (handler) {
 }
 
 /* ============================================================ */
+line('【5.5】Serverless 打包兼容性');
+
+// esbuild 打包会合并所有模块到一个文件：
+//   · 多个模块都声明 const __dirname 会触发 "already been declared"
+//   · 动态 import(运行时路径) 不会被静态分析，导致文件缺失
+//   · readFile(.sql) 这类资源文件不会被打包
+import { readFile as rf } from 'node:fs/promises';
+const SERVER_FILES = [
+  'api/auth.js', 'api/events.js', 'api/registrations.js', 'api/users.js',
+  'api/stats.js', 'api/setup.js', 'api/results.js', 'api/notifications.js',
+  'lib/db.js', 'lib/models.js', 'lib/auth.js', 'lib/http.js',
+  'lib/validate.js', 'lib/results.js', 'lib/notify.js', 'lib/mailer.js',
+  'lib/seed.js', 'netlify/functions/api.js',
+];
+let dirnameDecls = 0;
+let dynamicImports = 0;
+let sqlReads = 0;
+for (const f of SERVER_FILES) {
+  const code = await rf(path.join(ROOT, f), 'utf8');
+  // 统计真实声明（排除注释）
+  const lines = code.split('\n').filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*'));
+  if (lines.some((l) => /const\s+__dirname\s*=/.test(l))) {
+    dirnameDecls++;
+    console.log(`     · ${f} 声明了 __dirname`);
+  }
+  if (lines.some((l) => /await import\(\s*(?!['"])/.test(l))) {
+    dynamicImports++;
+    console.log(`     · ${f} 使用运行时动态 import`);
+  }
+  if (/readFile\([^)]*schema\.sql/.test(code)) {
+    sqlReads++;
+    console.log(`     · ${f} 直接读取 .sql 文件`);
+  }
+}
+ok('服务端代码无 __dirname 重复声明', dirnameDecls === 0,
+  `${dirnameDecls} 处，esbuild 打包会报 already declared`);
+ok('服务端代码无运行时动态 import', dynamicImports === 0,
+  `${dynamicImports} 处，esbuild 不打包这些文件`);
+ok('服务端代码不依赖 .sql 实体文件', sqlReads === 0,
+  `${sqlReads} 处，打包环境没有该文件`);
+ok('schema 已内联为 JS 模块', await exists('lib/schema.sql.js'),
+  '缺失则需运行 npm run gen:schema');
+
+/* ============================================================ */
 line('【6】备用文件名检查');
 
 // 如果有 api.mjs 残留，Netlify zip 模式会打包成两个函数
