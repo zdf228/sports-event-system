@@ -178,16 +178,23 @@ console.log('\n【7】通知归属');
   ok('学生能看到站内通知', n.data.rows.length > 0, `${n.data.rows.length} 条`);
 
   // 通知标题里提到的赛事，学生必须真的报过名
+  // 注意：跳过自动化测试（api-test.mjs）产生的临时通知，
+  // 它们的赛事已被删除，属于预期的残留数据，不是业务缺陷。
+  const IS_TEST_NOISE = /测试赛事|测试企划|适配层测试|成绩模块测试/;
   const my = await S.get('/api/registrations?scope=my&pageSize=50');
   const myEvents = my.data.rows.map((r) => r.event_title);
+  let checked = 0;
   for (const notice of n.data.rows) {
+    if (IS_TEST_NOISE.test(notice.title)) continue;
     const m = notice.title.match(/[：:](.+)$/);
     if (!m) continue;
     const evTitle = m[1].replace(/\s*第\s*\d+\s*名$/, '').trim();
     if (!evTitle) continue;
     const related = myEvents.some((x) => x.includes(evTitle.slice(0, 6)));
+    checked++;
     ok(`通知「${notice.title.slice(0, 18)}…」对应的赛事有报名记录`, related, evTitle);
   }
+  ok('至少检查了 1 条真实业务通知', checked > 0, `${checked} 条`);
 }
 
 /* ---------------- 8. 首页展示 ---------------- */

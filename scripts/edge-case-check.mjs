@@ -98,8 +98,10 @@ console.log('\n【2】公布成绩边界');
 /* 3. 注册 / 登录边界 */
 console.log('\n【3】注册登录边界');
 {
+  // 用时间戳后缀，避免重复运行时用户名冲突
+  const uniq = Date.now().toString().slice(-6);
   const noConfirm = await anon.post('/api/auth?action=register', {
-    username: 'edgeuser1', password: '123456', realName: '测试', studentNo: '20248888',
+    username: `edge${uniq}`, password: '123456', realName: '测试', studentNo: `2024${uniq}`,
   });
   ok('不传 confirmPassword 时按原密码通过', noConfirm.json?.success || noConfirm.status === 400,
     noConfirm.json?.message);
@@ -118,8 +120,8 @@ console.log('\n【3】注册登录边界');
   ok('空用户名登录被拒绝', emptyLogin.status === 400, emptyLogin.json?.message);
 
   const xssReg = await anon.post('/api/auth?action=register', {
-    username: 'xssuser1', password: '123456', realName: '<script>alert(1)</script>',
-    studentNo: '20245555',
+    username: `xss${Date.now().toString().slice(-6)}`, password: '123456',
+    realName: '<script>alert(1)</script>', studentNo: `2025${Date.now().toString().slice(-4)}`,
   });
   ok('XSS 载荷注册不崩溃', xssReg.status === 200 || xssReg.status === 400, `status=${xssReg.status}`);
 }
