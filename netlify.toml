@@ -1,13 +1,12 @@
 [build]
   publish = "public"
-  command = ""
+  # 必须执行 npm install，否则函数依赖（bcryptjs / jose / @neondatabase）不会安装，
+  # 导致函数打包失败并被静默丢弃（表现为 /.netlify/functions/api 返回 404）
+  command = "node scripts/netlify-build.mjs"
 
 # ---------------------------------------------------------------
 # Netlify Functions
-# 函数入口：netlify/functions/api.js
-#   - 文件用 .js 扩展名（package.json 中 "type": "module" 使其支持 ESM）
-#   - 对外路径：/.netlify/functions/api
-#   - 通过下方 redirects 把 /api/* 转发过来
+# 函数入口：netlify/functions/api.js（ESM，package.json 中 type: module）
 # ---------------------------------------------------------------
 [functions]
   directory = "netlify/functions"
@@ -15,7 +14,6 @@
 
 # ---------------------------------------------------------------
 # 路由：API（必须放在静态页面规则之前）
-# /api/events?action=list  →  /.netlify/functions/api/events?action=list
 # ---------------------------------------------------------------
 [[redirects]]
   from = "/api/*"
