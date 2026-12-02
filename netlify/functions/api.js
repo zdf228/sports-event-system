@@ -15,20 +15,44 @@
  *    否则登录态与限流都会失效；
  * 3. 把控制器产出的 JSON / Set-Cookie 原样写回 Response。
  */
-import { pathToFileURL, fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-/**
- * 项目根目录。
- * 注意：不能直接对 import.meta.url 做字符串处理——当项目路径含中文（如 D:\作业\…）时，
- * URL 中的百分号编码会被二次编码，导致文件找不到。必须用 fileURLToPath 正确解码。
- *   netlify/functions/api.mjs → 上两级即项目根
- */
-const CURRENT_FILE = fileURLToPath(import.meta.url);
-const ROOT = path.resolve(path.dirname(CURRENT_FILE), '../..');
+/* ------------------------------------------------------------------ *
+ * 控制器静态导入表
+ *
+ * 关键设计：必须使用「静态 import」而不是「运行时动态 import(path)」。
+ *
+ * 原因：Netlify 用 esbuild 打包函数，它通过静态分析确定要打进产物的文件。
+ * 如果写成 await import(pathToFileURL(file))，路径是运行时计算的，
+ * esbuild 无法分析，api/ 与 lib/ 目录不会被打包，线上会报
+ *   Cannot find module '/var/task/api/setup.js'
+ *
+ * 改为静态导入后，esbuild 能顺着 import 关系把全部控制器及其依赖
+ * （lib/*.js、node_modules/*）一并打进函数产物。
+ * ------------------------------------------------------------------ */
+import authController from '../../api/auth.js';
+import eventsController from '../../api/events.js';
+import registrationsController from '../../api/registrations.js';
+import usersController from '../../api/users.js';
+import statsController from '../../api/stats.js';
+import setupController from '../../api/setup.js';
+import resultsController from '../../api/results.js';
+import notificationsController from '../../api/notifications.js';
 
-/** 允许调用的控制器白名单，防止被任意路径读取文件 */
-const ALLOWED = new Set(['auth', 'events', 'registrations', 'users', 'stats', 'setup', 'results', 'notifications']);
+/** 控制器名 → 处理函数映射（同时充当白名单，防止任意路径访问） */
+const CONTROLLERS = {
+  auth: authController,
+  events: eventsController,
+  registrations: registrationsController,
+  users: usersController,
+  stats: statsController,
+  setup: setupController,
+  results: resultsController,
+  notifications: notificationsController,
+};
+
+const ALLOWED = new Set(Object.keys(CONTROLLERS));
 
 /**
  * 把 Node 风格的 res 包装成可 await 的 Promise。
@@ -220,12 +244,10 @@ export default async (request, context) => {
     });
   }
 
-  const file = path.join(ROOT, 'api', `${splat}.js`);
+  // 从静态映射表取控制器（esbuild 因此能把所有依赖打包进产物）
+  const handler = CONTROLLERS[splat];
 
   try {
-    const mod = await import(pathToFileURL(file).href);
-    const handler = mod.default;
-
     const { res, done } = createResBridge();
     const req = createReqBridge(request, splat);
 

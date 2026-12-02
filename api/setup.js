@@ -14,9 +14,25 @@ import { getQuery, withHandler, bad } from '../lib/http.js';
 import { query, isSchemaReady, healthCheck, applySchema } from '../lib/db.js';
 import { seedDatabase } from '../lib/seed.js';
 import { requireAdmin, getCurrentUser } from '../lib/auth.js';
+// 把建表脚本作为字符串内联进来：Serverless 打包（esbuild）不会带上 .sql 文件，
+// 用 import 让构建器把它作为模块依赖处理，保证线上也能拿到完整 DDL。
+import SCHEMA_SQL from '../lib/schema.sql.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, '..', 'lib', 'schema.sql');
+
+/**
+ * 读取建表脚本。
+ * 优先用内联的 SCHEMA_SQL（Serverless 打包后仍可用）；
+ * 本地开发时如果存在实体文件，则以文件内容为准（方便边改边测）。
+ */
+async function readSchema() {
+  try {
+    const fromFile = await readFile(SCHEMA_PATH, 'utf8');
+    if (fromFile && fromFile.trim()) return fromFile;
+  } catch { /* 打包环境下文件不存在，走内联字符串 */ }
+  return SCHEMA_SQL;
+}
 
 /**
  * 数据库状态诊断。
@@ -57,13 +73,13 @@ async function init(req) {
     }
     if (!force) {
       // 结构已就绪时，仍执行一次幂等建表，用于补齐后续版本新增的表 / 字段
-      const sql2 = await readFile(SCHEMA_PATH, 'utf8');
+      const sql2 = await readSchema();
       const n2 = await applySchema(sql2);
       return { already: true, statements: n2, message: `表结构已是最新（执行了 ${n2} 条幂等语句）` };
     }
   }
 
-  const sql = await readFile(SCHEMA_PATH, 'utf8');
+  const sql = await readSchema();
   // 逐条执行 DDL（去掉注释与空语句），兼容 Neon HTTP 驱动不支持多语句的约束
   const count = await applySchema(sql);
 

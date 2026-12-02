@@ -10,7 +10,9 @@
     "test": "node scripts/api-test.mjs",
     "test:data": "node scripts/consistency-check.mjs",
     "test:edge": "node scripts/edge-case-check.mjs",
-    "test:netlify": "node scripts/test-netlify-adapter.mjs"
+    "test:netlify": "node scripts/test-netlify-adapter.mjs",
+    "gen:schema": "node scripts/gen-schema-js.mjs",
+    "test:preflight": "node scripts/preflight-check.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.1",
