@@ -1,0 +1,23 @@
+# API 路由：把 /api/* 转发给统一函数
+/api/*  /.netlify/functions/api/:splat  200!
+
+# 前台页面
+/           /pages/index.html           200
+/login      /pages/login.html           200
+/register   /pages/register.html        200
+/events     /pages/index.html           200
+/event      /pages/event.html           200
+/my         /pages/my.html              200
+/my-results /pages/my-results.html      200
+/results    /pages/results.html         200
+/notifications /pages/notifications.html 200
+/profile    /pages/profile.html         200
+/about      /pages/about.html           200
+
+# 管理后台
+/admin                  /pages/admin.html                 200
+/admin/events           /pages/admin-events.html          200
+/admin/registrations    /pages/admin-registrations.html   200
+/admin/results          /pages/admin-results.html         200
+/admin/users            /pages/admin-users.html           200
+/admin/notifications    /pages/admin-notifications.html   200

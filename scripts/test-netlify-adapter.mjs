@@ -14,7 +14,7 @@ const ok = (n, c, d = '') => {
   else { fail++; issues.push(`${n} ${d}`); console.log(`  ❌ ${n}${d ? `  (${d})` : ''}`); }
 };
 
-const { default: handler } = await import('../netlify/functions/api.mjs');
+const { default: handler } = await import('../netlify/functions/api.js');
 
 /** 构造一个 Netlify 风格的请求并调用适配层 */
 async function call(splat, { method = 'GET', query = '', headers = {}, body = null } = {}) {
