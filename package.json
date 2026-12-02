@@ -16,9 +16,7 @@
     "@neondatabase/serverless": "^1.2.1",
     "bcryptjs": "^3.0.3",
     "jose": "^6.2.18",
-    "postgres": "^3.4.9"
-  },
-  "devDependencies": {
+    "postgres": "^3.4.9",
     "pg-mem": "^3.0.14"
   }
 }

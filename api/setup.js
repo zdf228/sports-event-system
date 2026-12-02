@@ -18,11 +18,32 @@ import { requireAdmin, getCurrentUser } from '../lib/auth.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, '..', 'lib', 'schema.sql');
 
+/**
+ * 数据库状态诊断。
+ * 返回驱动名、连接串来源、初始化错误与建表状态，
+ * 便于在部署后一眼看出「变量没注入」「驱动加载失败」还是「表没建」。
+ */
 async function status() {
   const health = await healthCheck();
   let ready = false;
-  try { ready = await isSchemaReady(); } catch { ready = false; }
-  return { health, schemaReady: ready };
+  let schemaError = null;
+  try {
+    ready = await isSchemaReady();
+  } catch (e) {
+    schemaError = e.message;
+  }
+  return {
+    health,
+    schemaReady: ready,
+    schemaError,
+    env: {
+      hasDatabaseUrl: Boolean(process.env.DATABASE_URL),
+      hasNetlifyDatabaseUrl: Boolean(process.env.NETLIFY_DATABASE_URL),
+      hasPostgresUrl: Boolean(process.env.POSTGRES_URL),
+      hasJwtSecret: Boolean(process.env.JWT_SECRET),
+      nodeVersion: process.version,
+    },
+  };
 }
 
 async function init(req) {
