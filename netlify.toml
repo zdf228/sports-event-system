@@ -7,10 +7,18 @@
 # ---------------------------------------------------------------
 # Netlify Functions
 # 函数入口：netlify/functions/api.js（ESM，package.json 中 type: module）
+#
+# node_bundler 选择说明：
+#   esbuild —— 会把依赖与「环境变量值」一起内联进打包产物，
+#              导致敏感值以字面量出现在构建输出里，触发 Netlify 的
+#              "Secrets scanning found secrets in build" 而中断构建。
+#   zip     —— 不做内联打包，函数在运行时从 process.env 读取变量，
+#              构建产物中不出现明文，既通过扫描又符合安全实践。
 # ---------------------------------------------------------------
 [functions]
   directory = "netlify/functions"
-  node_bundler = "esbuild"
+  node_bundler = "zip"
+  included_files = ["api/**", "lib/**"]
 
 # ---------------------------------------------------------------
 # 路由：API（必须放在静态页面规则之前）
