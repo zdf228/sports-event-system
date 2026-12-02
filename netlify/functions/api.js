@@ -184,5 +184,10 @@ export default async (request, context) => {
   }
 };
 
-/** Netlify Functions v2 的路径配置：让本函数能接收任意子路径 */
-export const config = { path: '/api/*' };
+/**
+ * 注意：这里刻意 **不导出** config = { path: '/api/*' }。
+ * Functions v2 的 config.path 会与 netlify.toml 里的 [[redirects]] 重复声明路由，
+ * 导致 Netlify 无法确定入口，所有 /api/* 请求都返回 404。
+ * 统一由 redirects 负责路由：
+ *   /api/*  →  /.netlify/functions/api/:splat
+ */
