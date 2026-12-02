@@ -239,6 +239,22 @@ await exists('netlify/functions/api.mjs')
   : ok('无重复函数文件', true, '只有 api.js');
 
 /* ============================================================ */
+line('【6.5】前端表单校验与预置账号一致性');
+
+// 关键回归检查：登录页不能做密码长度校验。
+// 预置管理员密码是 admin（5 位），若前端拦截「至少 6 位」，
+// 管理员将永远无法登录（曾发生）。
+{
+  const loginHtml = await rf(path.join(ROOT, 'public/pages/login.html'), 'utf8');
+  const hasLengthCheck = /password\.length\s*<\s*\d/.test(loginHtml);
+  ok('登录页不做密码长度校验', !hasLengthCheck,
+    hasLengthCheck ? '会导致 admin/admin 无法登录' : '');
+
+  // 确认登录页只做非空校验
+  ok('登录页仅校验密码非空', /if\s*\(!password\)/.test(loginHtml));
+}
+
+/* ============================================================ */
 line('【7】前端静态资源引用');
 
 const pages = [

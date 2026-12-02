@@ -90,10 +90,15 @@
     errEl.textContent = '';
     const username = form.username.value.trim();
     const password = form.password.value;
-    // 前端预校验：减少无效请求
+    /**
+     * 登录页只检查「是否为空」，不做长度或格式校验。
+     * 原因：密码强度规则只作用于注册与改密；
+     * 登录时若前端拒绝提交，会导致历史上创建的短密码账号
+     * （例如预置管理员 admin/admin 只有 5 位）永远无法登录。
+     * 正确性由服务端比对哈希值保证。
+     */
     if (!username) return (errEl.textContent = '请输入用户名或学号');
     if (!password) return (errEl.textContent = '请输入密码');
-    if (password.length < 6) return (errEl.textContent = '密码至少 6 位');
 
     btn.disabled = true;
     btn.textContent = '登录中…';

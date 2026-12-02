@@ -87,7 +87,7 @@ class C:
 # ============================================================
 def fig1():
     cv = C(1000, 720)
-    cv.text(500, 24, '图 1  校园赛事报名管理系统总体架构（三层 MVC + 全栈 Serverless）', F(17, True), INK, 'ma')
+    
 
     layers = [
         # (y, 高, 标题, 底色, 描边色, 内容)
@@ -157,7 +157,7 @@ def actor(cv, x, y, name):
 
 def fig2():
     cv = C(1000, 640)
-    cv.text(500, 20, '图 2  系统用例图', F(17, True), INK, 'ma')
+    
     cv.box(330, 58, 380, 540, fill='#fcfdff', outline=INK2, r=10, width=1.2)
     cv.text(520, 78, '校园赛事报名管理系统', F(12.5, True), INK2, 'ma')
 
@@ -208,7 +208,7 @@ def entity(cv, x, y, w, title, fields, color=BRAND, pk=('id',)):
 def fig3():
     W, H = 1180, 1000
     cv = C(W, H)
-    cv.text(W / 2, 18, '图 3  系统实体关系图（ER 图）', F(17, True), INK, 'ma')
+    
     E = entity
 
     # ---- 位置常量 ----
@@ -299,7 +299,7 @@ def fig3():
 # ============================================================
 def fig4():
     cv = C(1000, 700)
-    cv.text(500, 18, '图 4  参赛者提交报名业务时序图', F(17, True), INK, 'ma')
+    
     lanes = [('参赛者\n(浏览器)', 90, '#e8f1ff'), ('控制层\napi/registrations', 300, '#f1ecff'),
              ('模型层\nRegistrationModel', 520, '#e9f8ef'), ('数据库\nNeon PostgreSQL', 730, '#fff4e6'),
              ('审计日志\naudit_logs', 900, '#f5f5f7')]
@@ -355,7 +355,7 @@ def state(cv, cx, cy, label, color, r=54):
 
 def fig5():
     cv = C(1000, 560)
-    cv.text(500, 18, '图 5  报名记录状态机', F(17, True), INK, 'ma')
+    
 
     cv.d.ellipse([(50) * S, (146) * S, (62) * S, (158) * S], fill=INK)
     cv.line([(62, 152), (150, 152)], fill=INK, width=1.6, arrow=True)
@@ -410,7 +410,7 @@ def fig5():
 # ============================================================
 def fig6():
     cv = C(1000, 520)
-    cv.text(500, 20, '图 6  项目进度甘特图', F(17, True), INK, 'ma')
+    
     tasks = [
         ('需求分析与主题确定', 0, 2, BRAND),
         ('数据库与接口设计', 1, 3, BRAND),
